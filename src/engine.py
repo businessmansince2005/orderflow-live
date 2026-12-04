@@ -30,14 +30,17 @@ class OrderBookLevel:
 class OrderBookSnapshot:
     symbol: str
     timestamp: float
+    feed_latency_ms: float | None
     best_bid: float | None
     best_ask: float | None
     spread: float | None
     mid_price: float | None
     spread_bps: float | None
-    obi: float | None  # Order Book Imbalance [-1, 1]
+    obi_l5: float | None  # Order Book Imbalance at top 5 levels [-1, 1]
+    obi_l20: float | None  # Order Book Imbalance at top 20 levels [-1, 1]
     vpin: float | None  # Volume-Synchronized Probability of Informed Trading [0, 1]
     toxicity: float | None  # Trade-flow toxicity score [-1, 1]
+    net_aggressive_flow_10s: float | None  # Rolling 10s (Buy Vol − Sell Vol)
     trade_intensity: float  # trades per second
     bid_depth: float
     ask_depth: float
@@ -48,14 +51,17 @@ class OrderBookSnapshot:
         return {
             "symbol": self.symbol,
             "timestamp": self.timestamp,
+            "feed_latency_ms": self.feed_latency_ms,
             "best_bid": self.best_bid,
             "best_ask": self.best_ask,
             "spread": self.spread,
             "mid_price": self.mid_price,
             "spread_bps": self.spread_bps,
-            "obi": self.obi,
+            "obi_l5": self.obi_l5,
+            "obi_l20": self.obi_l20,
             "vpin": self.vpin,
             "toxicity": self.toxicity,
+            "net_aggressive_flow_10s": self.net_aggressive_flow_10s,
             "trade_intensity": self.trade_intensity,
             "bid_depth": self.bid_depth,
             "ask_depth": self.ask_depth,
@@ -171,6 +177,29 @@ class OrderBook:
         return sum(1 for s in self._asks.values() if s > 0)
 
     # ------------------------------------------------------------------ trades & VPIN
+
+    def _top_n_depth(self, side: str, n: int) -> float:
+        """Sum of sizes at the top N price levels for a given side."""
+        if side == "bid":
+            levels = sorted(
+                [(p, s) for p, s in self._bids.items() if s > 0],
+                key=lambda x: -x[0],
+            )[:n]
+        else:
+            levels = sorted(
+                [(p, s) for p, s in self._asks.items() if s > 0],
+                key=lambda x: x[0],
+            )[:n]
+        return sum(s for _, s in levels)
+
+    def obi_at_depth(self, n: int) -> float | None:
+        """Order Book Imbalance at top N levels: (V_bid - V_ask) / (V_bid + V_ask)."""
+        bid_vol = self._top_n_depth("bid", n)
+        ask_vol = self._top_n_depth("ask", n)
+        total = bid_vol + ask_vol
+        if total == 0:
+            return None
+        return round((bid_vol - ask_vol) / total, 4)
 
     def add_trade(self, price: float, size: float, side: str) -> None:
         """Record a trade for VPIN / trade-flow / toxicity analysis.
@@ -301,7 +330,7 @@ class OrderBook:
 
     # ------------------------------------------------------------------ snapshot
 
-    def snapshot(self) -> OrderBookSnapshot:
+    def snapshot(self, feed_latency_ms: float | None = None) -> OrderBookSnapshot:
         """Produce a microstructure snapshot with all computed signals."""
 
         bid = self.best_bid
@@ -310,32 +339,45 @@ class OrderBook:
         spread = None
         mid = None
         spread_bps = None
-        obi = None
 
         if bid is not None and ask is not None:
             spread = ask - bid
             mid = (bid + ask) / 2.0
             spread_bps = (spread / mid) * 10000.0
 
-            total_depth = self.bid_depth + self.ask_depth
-            if total_depth > 0:
-                obi = (self.bid_depth - self.ask_depth) / total_depth
+        obi_l5 = self.obi_at_depth(5)
+        obi_l20 = self.obi_at_depth(20)
 
         vpin = self.compute_vpin()
         toxicity = self.compute_toxicity()
+
+        # Rolling 10s Net Aggressive Flow (Buy Vol − Sell Vol)
+        now = time.time()
+        recent_trades = [
+            t
+            for t in self._trades
+            if now - t["timestamp"] <= 10.0
+        ]
+        buy_vol_10s = sum(t["size"] for t in recent_trades if t["side"] == "buy")
+        sell_vol_10s = sum(t["size"] for t in recent_trades if t["side"] == "sell")
+        net_aggressive_flow_10s = round(buy_vol_10s - sell_vol_10s, 4)
+
         trade_intensity = self.compute_trade_intensity()
 
         return OrderBookSnapshot(
             symbol=self.symbol,
             timestamp=time.time(),
+            feed_latency_ms=feed_latency_ms,
             best_bid=bid,
             best_ask=ask,
             spread=round(spread, 6) if spread is not None else None,
             mid_price=round(mid, 6) if mid is not None else None,
             spread_bps=round(spread_bps, 4) if spread_bps is not None else None,
-            obi=round(obi, 4) if obi is not None else None,
+            obi_l5=obi_l5,
+            obi_l20=obi_l20,
             vpin=vpin,
             toxicity=toxicity,
+            net_aggressive_flow_10s=net_aggressive_flow_10s,
             trade_intensity=trade_intensity,
             bid_depth=round(self.bid_depth, 6),
             ask_depth=round(self.ask_depth, 6),
@@ -355,14 +397,18 @@ class MicrostructureEngine:
             self.books[symbol] = OrderBook(symbol)
         return self.books[symbol]
 
-    def snapshot(self, symbol: str) -> OrderBookSnapshot | None:
+    def snapshot(self, symbol: str, feed_latency_ms: float | None = None) -> OrderBookSnapshot | None:
         book = self.books.get(symbol)
         if book is None:
             return None
-        return book.snapshot()
+        return book.snapshot(feed_latency_ms=feed_latency_ms)
 
-    def all_snapshots(self) -> dict[str, dict[str, Any]]:
-        return {sym: book.snapshot().to_dict() for sym, book in self.books.items()}
+    def all_snapshots(self, feed_latencies: dict[str, float] | None = None) -> dict[str, dict[str, Any]]:
+        result = {}
+        for sym, book in self.books.items():
+            latency = feed_latencies.get(sym) if feed_latencies else None
+            result[sym] = book.snapshot(feed_latency_ms=latency).to_dict()
+        return result
 
 
 # Global engine instance

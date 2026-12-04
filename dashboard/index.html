@@ -22,6 +22,7 @@
             --border: #2a2a33;
             --warn: #ffb300;
             --toxicity: #ff6b6b;
+            --replay: #9b59b6;
         }
 
         body {
@@ -77,6 +78,18 @@
             align-items: center;
         }
 
+        .repo-link {
+            font-size: 0.8rem;
+            color: var(--accent);
+            text-decoration: none;
+            font-weight: 600;
+            padding: 4px 10px;
+            border: 1px solid var(--accent);
+            border-radius: 4px;
+        }
+
+        .repo-link:hover { background: var(--accent-dim); }
+
         .status {
             display: flex;
             align-items: center;
@@ -93,6 +106,20 @@
         }
 
         .status-dot.live { background: var(--buy); box-shadow: 0 0 8px var(--buy); }
+        .status-dot.replay { background: var(--replay); box-shadow: 0 0 8px var(--replay); }
+
+        .mode-badge {
+            font-size: 0.7rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            padding: 2px 8px;
+            border-radius: 4px;
+            border: 1px solid var(--border);
+        }
+
+        .mode-badge.live { color: var(--buy); border-color: var(--buy); }
+        .mode-badge.replay { color: var(--replay); border-color: var(--replay); }
 
         .symbol-selector {
             display: flex;
@@ -125,6 +152,19 @@
         .symbol-selector select option {
             background: var(--panel);
         }
+
+        /* Manual toggle */
+        .toggle-manual {
+            font-size: 0.7rem;
+            padding: 4px 10px;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            background: var(--panel-hover);
+            color: var(--text);
+            cursor: pointer;
+        }
+
+        .toggle-manual:hover { border-color: var(--accent); }
 
         /* Left Panel - Order Book */
         .panel {
@@ -190,9 +230,9 @@
 
         .metrics-row {
             display: grid;
-            grid-template-columns: repeat(5, 1fr);
-            gap: 12px;
-            padding: 16px 24px;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 10px;
+            padding: 14px 24px;
             background: var(--panel);
             border-bottom: 1px solid var(--border);
         }
@@ -201,14 +241,14 @@
             background: var(--panel-hover);
             border: 1px solid var(--border);
             border-radius: 8px;
-            padding: 14px;
+            padding: 12px;
             display: flex;
             flex-direction: column;
-            gap: 4px;
+            gap: 3px;
         }
 
         .metric-label {
-            font-size: 0.7rem;
+            font-size: 0.65rem;
             font-weight: 700;
             letter-spacing: 0.5px;
             text-transform: uppercase;
@@ -216,7 +256,7 @@
         }
 
         .metric-value {
-            font-size: 1.5rem;
+            font-size: 1.35rem;
             font-weight: 700;
             font-variant-numeric: tabular-nums;
             color: var(--text);
@@ -226,51 +266,27 @@
         .metric-value.negative { color: var(--sell); }
         .metric-value.neutral { color: var(--accent); }
         .metric-value.toxic { color: var(--toxicity); }
+        .metric-value.latency { color: var(--warn); }
 
         .metric-sub {
-            font-size: 0.65rem;
+            font-size: 0.6rem;
             color: var(--muted);
             font-weight: 500;
         }
 
-        .obi-gauge {
-            width: 100%;
-            height: 6px;
-            background: var(--border);
-            border-radius: 3px;
-            margin-top: 6px;
-            overflow: hidden;
-        }
-
-        .obi-fill {
-            height: 100%;
-            background: linear-gradient(90deg, var(--sell), var(--warn), var(--buy));
-            width: 50%;
-            transition: width 0.3s ease, background 0.3s ease;
-        }
-
-        .toxicity-bar {
-            width: 100%;
-            height: 6px;
-            background: var(--border);
-            border-radius: 3px;
-            margin-top: 6px;
-            overflow: hidden;
-        }
-
-        .toxicity-fill {
-            height: 100%;
-            background: linear-gradient(90deg, var(--buy), var(--warn), var(--toxicity));
-            width: 50%;
-            transition: width 0.3s ease, background 0.3s ease;
+        .obi-formula {
+            margin-top: 4px;
+            font-size: 0.6rem;
+            color: var(--muted);
+            font-family: 'Menlo', 'Monaco', monospace;
         }
 
         .charts-area {
             flex: 1;
-            padding: 20px 24px;
+            padding: 18px 24px;
             display: grid;
             grid-template-columns: 1fr 1fr 1fr;
-            gap: 16px;
+            gap: 14px;
             overflow: auto;
         }
 
@@ -278,24 +294,24 @@
             background: var(--panel-hover);
             border: 1px solid var(--border);
             border-radius: 8px;
-            padding: 16px;
+            padding: 14px;
             display: flex;
             flex-direction: column;
         }
 
         .chart-title {
-            font-size: 0.75rem;
+            font-size: 0.7rem;
             font-weight: 700;
             letter-spacing: 0.5px;
             text-transform: uppercase;
             color: var(--muted);
-            margin-bottom: 12px;
+            margin-bottom: 10px;
         }
 
         .chart-container {
             flex: 1;
             position: relative;
-            height: 240px;
+            height: 200px;
         }
 
         /* Right Panel - Trade Feed */
@@ -308,22 +324,22 @@
         .trade-item {
             display: flex;
             justify-content: space-between;
-            padding: 8px 4px;
+            padding: 7px 4px;
             border-bottom: 1px solid var(--border);
-            font-size: 0.8rem;
+            font-size: 0.75rem;
             font-variant-numeric: tabular-nums;
             animation: slideIn 0.3s ease;
         }
 
         @keyframes slideIn {
-            from { opacity: 0; transform: translateY(4px); }
+            from { opacity: 0; transform: translateY(3px); }
             to { opacity: 1; transform: translateY(0); }
         }
 
         .trade-item.buy { color: var(--buy); }
         .trade-item.sell { color: var(--sell); }
 
-        .trade-time { color: var(--muted); font-size: 0.7rem; }
+        .trade-time { color: var(--muted); font-size: 0.65rem; }
         .trade-size { font-weight: 600; }
 
         /* Bottom Panel - Log */
@@ -337,21 +353,23 @@
 
         .log-entries {
             flex: 1;
-            padding: 12px 20px;
+            padding: 10px 20px;
             font-family: 'Menlo', 'Monaco', monospace;
-            font-size: 0.75rem;
+            font-size: 0.7rem;
             color: var(--muted);
             overflow-y: auto;
         }
 
-        .log-entry { margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .log-entry { margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .log-entry.ok { color: var(--buy); }
         .log-entry.warn { color: var(--warn); }
         .log-entry.err { color: var(--sell); }
+        .log-entry.replay { color: var(--replay); }
 
         /* Responsive */
         @media (max-width: 1400px) {
             .charts-area { grid-template-columns: 1fr 1fr; }
+            .metrics-row { grid-template-columns: repeat(3, 1fr); }
         }
         @media (max-width: 1200px) {
             .app { grid-template-columns: 1fr; grid-template-rows: 70px 200px 1fr 240px; }
@@ -359,7 +377,7 @@
             .panel:nth-child(2) { grid-row: 2; border-right: none; border-bottom: 1px solid var(--border); }
             .panel:nth-child(3) { grid-row: 2; border-left: none; border-bottom: 1px solid var(--border); }
             .bottom-panel { grid-row: 4; }
-            .metrics-row { grid-template-columns: repeat(5, 1fr); }
+            .metrics-row { grid-template-columns: repeat(6, 1fr); }
         }
     </style>
 </head>
@@ -372,10 +390,12 @@
                 ORDERFLOW<span style="color:var(--accent)">.LIVE</span>
             </div>
             <div class="header-right">
+                <a href="https://github.com/businessmansince2005/orderflow-live" class="repo-link" target="_blank" rel="noopener noreferrer">🔗 GitHub</a>
                 <div class="status">
                     <span class="status-dot" id="statusDot"></span>
                     <span id="statusText">Connecting&hellip;</span>
                 </div>
+                <span class="mode-badge live" id="modeBadge">[LIVE FEED]</span>
                 <div class="symbol-selector">
                     <label for="symbolSelect">Symbol:</label>
                     <select id="symbolSelect">
@@ -386,6 +406,7 @@
                         <option value="DOGEUSDT">DOGEUSDT</option>
                     </select>
                 </div>
+                <button class="toggle-manual" id="toggleManual">Switch to Replay</button>
             </div>
         </div>
 
@@ -400,7 +421,7 @@
             </div>
         </div>
 
-        <!-- Center: Metrics + Charts -->
+        <!-- Center: Metrics & Charts -->
         <div class="center-panel">
             <div class="metrics-row">
                 <div class="metric-card">
@@ -419,15 +440,20 @@
                     <div class="metric-sub">bps</div>
                 </div>
                 <div class="metric-card">
-                    <div class="metric-label">OBI</div>
-                    <div class="metric-value neutral" id="metricObi">--</div>
+                    <div class="metric-label">L5 OBI</div>
+                    <div class="metric-value neutral" id="metricObiL5">--</div>
                     <div class="metric-sub">[-1, +1] buy pressure</div>
-                    <div class="obi-gauge"><div class="obi-fill" id="obiFill"></div></div>
+                    <div class="obi-formula">(V_bid - V_ask) / (V_bid + V_ask)</div>
                 </div>
                 <div class="metric-card">
-                    <div class="metric-label">VPIN</div>
-                    <div class="metric-value neutral" id="metricVpin">--</div>
-                    <div class="metric-sub">[0, 1] informed trading</div>
+                    <div class="metric-label">L20 OBI</div>
+                    <div class="metric-value neutral" id="metricObiL20">--</div>
+                    <div class="metric-sub">[-1, +1] depth 20</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">Feed Latency</div>
+                    <div class="metric-value latency" id="metricLatency">--</div>
+                    <div class="metric-sub">ms</div>
                 </div>
             </div>
             <div class="charts-area">
@@ -436,12 +462,12 @@
                     <div class="chart-container"><canvas id="chartPrice"></canvas></div>
                 </div>
                 <div class="chart-card">
-                    <div class="chart-title">OBI / VPIN</div>
+                    <div class="chart-title">L5 OBI / L20 OBI</div>
                     <div class="chart-container"><canvas id="chartObi"></canvas></div>
                 </div>
                 <div class="chart-card">
-                    <div class="chart-title">Toxicity / Spread</div>
-                    <div class="chart-container"><canvas id="chartToxicity"></canvas></div>
+                    <div class="chart-title">Net Aggressive Flow / Latency</div>
+                    <div class="chart-container"><canvas id="chartFlow"></canvas></div>
                 </div>
             </div>
         </div>
@@ -463,7 +489,7 @@
                 <span style="font-size:0.7rem; font-weight:700; letter-spacing:1px; text-transform:uppercase; color:var(--muted);">Live Trade Feed</span>
                 <div style="flex:1;"></div>
                 <span id="tradeCount" style="font-size:0.7rem; color:var(--muted);">0 trades</span>
-                <span id="intensityLabel" style="font-size:0.7rem; color:var(--muted);">Intensity: -- /s</span>
+                <span id="netFlowLabel" style="font-size:0.7rem; color:var(--muted);">Net Flow 10s: --</span>
             </div>
             <ul class="trade-feed" id="tradeFeed"></ul>
             <div class="log-entries" id="log"></div>
@@ -471,47 +497,64 @@
     </div>
 
     <script>
-        // Configuration
+        // ============ Configuration ============
         let SYMBOL = 'BTCUSDT';
-        const WS_BASE = 'wss://stream.binance.com:9443/ws';
+        const COINBASE_SYMBOL = 'BTC-USD';
         const MAX_LEVELS = 15;
         const MAX_POINTS = 60;
 
-        // State
-        let bids = new Map();  // price -> size
-        let asks = new Map();
-        let trades = [];
+        // WebSocket endpoints (cascading fallback)
+        const WS_PRIMARY = `wss://data-stream.binance.vision/ws/${SYMBOL.toLowerCase()}@depth20@100ms/${SYMBOL.toLowerCase()}@aggTrade`;
+        const WS_SECONDARY = 'wss://ws-feed.exchange.coinbase.com';
+
+        // Connection timeouts (ms)
+        const PRIMARY_TIMEOUT_MS = 2000;   // Wait 2.0s for primary tick
+        const SECONDARY_TIMEOUT_MS = 500;  // Wait 0.5s for secondary tick
+        const TOTAL_FALLBACK_MS = 2500;    // Total fallback time before replay
+
+        // ============ State ============
+        let bids = new Map();   // price -> size
+        let asks = new Map();   // price -> size
+        let trades = [];        // {price, size, side, time}
         let priceHistory = [];
-        let obiHistory = [];
-        let vpinHistory = [];
-        let toxicityHistory = [];
-        let spreadHistory = [];
+        let obiL5History = [];
+        let obiL20History = [];
+        let flowHistory = [];
+        let latencyHistory = [];
         let ws = null;
         let reconnectTimeout = null;
         let isConnected = false;
-        let wsUrl = `${WS_BASE}/${SYMBOL.toLowerCase()}@depth@100ms/${SYMBOL.toLowerCase()}@aggTrade`;
+        let isReplay = false;
+        let isManualOverride = false;
+        let currentMode = 'connecting'; // 'connecting' | 'live' | 'replay'
+        let feedStartTime = null;
+        let lastTickTime = null;
+        let fallbackTimer = null;
+        let replayInterval = null;
 
-        // DOM
+        // ============ DOM ============
         const els = {
             bidsBody: document.getElementById('bidsBody'),
             asksBody: document.getElementById('asksBody'),
             metricBid: document.getElementById('metricBid'),
             metricAsk: document.getElementById('metricAsk'),
             metricSpread: document.getElementById('metricSpread'),
-            metricObi: document.getElementById('metricObi'),
-            metricVpin: document.getElementById('metricVpin'),
-            obiFill: document.getElementById('obiFill'),
+            metricObiL5: document.getElementById('metricObiL5'),
+            metricObiL20: document.getElementById('metricObiL20'),
+            metricLatency: document.getElementById('metricLatency'),
             statusDot: document.getElementById('statusDot'),
             statusText: document.getElementById('statusText'),
+            modeBadge: document.getElementById('modeBadge'),
             symbolSelect: document.getElementById('symbolSelect'),
+            toggleManual: document.getElementById('toggleManual'),
             tradeFeed: document.getElementById('tradeFeed'),
             tradeCount: document.getElementById('tradeCount'),
-            intensityLabel: document.getElementById('intensityLabel'),
+            netFlowLabel: document.getElementById('netFlowLabel'),
             log: document.getElementById('log'),
         };
 
-        // Charts
-        let chartPrice, chartObi, chartToxicity;
+        // ============ Charts ============
+        let chartPrice, chartObi, chartFlow;
 
         function initCharts() {
             chartPrice = new Chart(document.getElementById('chartPrice'), {
@@ -546,7 +589,7 @@
                 data: {
                     labels: Array(MAX_POINTS).fill(''),
                     datasets: [{
-                        label: 'OBI',
+                        label: 'L5 OBI',
                         data: Array(MAX_POINTS).fill(null),
                         borderColor: '#ffb300',
                         backgroundColor: 'rgba(255, 179, 0, 0.1)',
@@ -555,10 +598,10 @@
                         tension: 0.4,
                         fill: true,
                     }, {
-                        label: 'VPIN',
+                        label: 'L20 OBI',
                         data: Array(MAX_POINTS).fill(null),
-                        borderColor: '#ff6b6b',
-                        backgroundColor: 'rgba(255, 107, 107, 0.1)',
+                        borderColor: '#00d4aa',
+                        backgroundColor: 'rgba(0, 212, 170, 0.1)',
                         borderWidth: 2,
                         pointRadius: 0,
                         tension: 0.4,
@@ -569,7 +612,9 @@
                     responsive: true,
                     maintainAspectRatio: false,
                     animation: false,
-                    plugins: { legend: { display: true, position: 'bottom', labels: { color: '#8b8b93', font: { size: 10 } } } },
+                    plugins: {
+                        legend: { display: true, position: 'bottom', labels: { color: '#8b8b93', font: { size: 10 } } }
+                    },
                     scales: {
                         x: { display: false },
                         y: { min: -1, max: 1, grid: { color: '#1a1a22' }, ticks: { color: '#8b8b93', font: { size: 10 } } }
@@ -577,12 +622,12 @@
                 }
             });
 
-            chartToxicity = new Chart(document.getElementById('chartToxicity'), {
+            chartFlow = new Chart(document.getElementById('chartFlow'), {
                 type: 'line',
                 data: {
                     labels: Array(MAX_POINTS).fill(''),
                     datasets: [{
-                        label: 'Toxicity',
+                        label: 'Net Aggressive Flow (10s)',
                         data: Array(MAX_POINTS).fill(null),
                         borderColor: '#ff6b6b',
                         backgroundColor: 'rgba(255, 107, 107, 0.1)',
@@ -591,7 +636,7 @@
                         tension: 0.4,
                         fill: true,
                     }, {
-                        label: 'Spread (bps)',
+                        label: 'Feed Latency (ms)',
                         data: Array(MAX_POINTS).fill(null),
                         borderColor: '#00d4aa',
                         backgroundColor: 'rgba(0, 212, 170, 0.1)',
@@ -605,7 +650,9 @@
                     responsive: true,
                     maintainAspectRatio: false,
                     animation: false,
-                    plugins: { legend: { display: true, position: 'bottom', labels: { color: '#8b8b93', font: { size: 10 } } } },
+                    plugins: {
+                        legend: { display: true, position: 'bottom', labels: { color: '#8b8b93', font: { size: 10 } } }
+                    },
                     scales: {
                         x: { display: false },
                         y: { grid: { color: '#1a1a22' }, ticks: { color: '#8b8b93', font: { size: 10 } } }
@@ -614,7 +661,7 @@
             });
         }
 
-        // Logging
+        // ============ Logging ============
         function log(msg, type = 'ok') {
             const now = new Date().toLocaleTimeString('en-US', { hour12: false });
             const entry = document.createElement('div');
@@ -624,15 +671,48 @@
             if (els.log.children.length > 200) els.log.lastChild.remove();
         }
 
-        function setStatus(connected) {
+        function setMode(mode, connected) {
+            currentMode = mode;
             isConnected = connected;
-            els.statusDot.className = `status-dot ${connected ? 'live' : ''}`;
-            els.statusText.textContent = connected ? 'LIVE — Binance WebSocket' : 'Disconnected — reconnecting&hellip;';
-            els.statusText.style.color = connected ? 'var(--buy)' : 'var(--sell)';
-            if (connected) log(`WebSocket connected: ${SYMBOL}`, 'ok');
+            isReplay = (mode === 'replay');
+
+            const dot = els.statusDot;
+            const text = els.statusText;
+            const badge = els.modeBadge;
+            const toggle = els.toggleManual;
+
+            if (mode === 'live') {
+                dot.className = 'status-dot live';
+                text.textContent = 'LIVE — WebSocket feed';
+                text.style.color = 'var(--buy)';
+                badge.textContent = '[LIVE FEED]';
+                badge.className = 'mode-badge live';
+                toggle.textContent = 'Switch to Replay';
+                toggle.onclick = () => switchToReplay();
+                log('Live WebSocket feed active', 'ok');
+            } else if (mode === 'replay') {
+                dot.className = 'status-dot replay';
+                text.textContent = 'REPLAY DEMO — deterministic tape';
+                text.style.color = 'var(--replay)';
+                badge.textContent = '[REPLAY DEMO]';
+                badge.className = 'mode-badge replay';
+                toggle.textContent = 'Switch to Live';
+                toggle.onclick = () => switchToLive();
+                log('Replay mode active (deterministic tape)', 'replay');
+            } else {
+                dot.className = 'status-dot';
+                text.textContent = 'Connecting&hellip;';
+                text.style.color = 'var(--muted)';
+                badge.textContent = '[CONNECTING]';
+                badge.className = 'mode-badge';
+            }
         }
 
-        // Order book helpers
+        function setStatus(connected, mode) {
+            setMode(mode || (connected ? 'live' : 'connecting'), connected);
+        }
+
+        // ============ Order Book Helpers ============
         function sortedBids() {
             return [...bids.entries()]
                 .filter(([p, s]) => s > 0)
@@ -647,11 +727,20 @@
                 .slice(0, MAX_LEVELS);
         }
 
-        function computeOBI() {
-            const bidDepth = [...bids.values()].reduce((a, b) => a + b, 0);
-            const askDepth = [...asks.values()].reduce((a, b) => a + b, 0);
-            const total = bidDepth + askDepth;
-            return total > 0 ? (bidDepth - askDepth) / total : 0;
+        function computeOBIDepth(n) {
+            const bidLevels = [...bids.entries()]
+                .filter(([p, s]) => s > 0)
+                .sort((a, b) => b[0] - a[0])
+                .slice(0, n);
+            const askLevels = [...asks.entries()]
+                .filter(([p, s]) => s > 0)
+                .sort((a, b) => a[0] - b[0])
+                .slice(0, n);
+
+            const bidVol = bidLevels.reduce((a, b) => a + b[1], 0);
+            const askVol = askLevels.reduce((a, b) => a + b[1], 0);
+            const total = bidVol + askVol;
+            return total > 0 ? (bidVol - askVol) / total : 0;
         }
 
         function renderTable() {
@@ -688,43 +777,63 @@
                 const spread = bestAsk - bestBid;
                 const mid = (bestBid + bestAsk) / 2;
                 const spreadBps = (spread / mid) * 10000;
-                const obi = computeOBI();
+                const obiL5 = computeOBIDepth(5);
+                const obiL20 = computeOBIDepth(20);
 
                 els.metricSpread.textContent = spreadBps.toFixed(2);
 
-                // OBI
-                els.metricObi.textContent = obi.toFixed(3);
-                const obiPct = 50 + (obi * 50);
-                els.obiFill.style.width = `${obiPct}%`;
-                if (obi > 0.2) {
-                    els.metricObi.className = 'metric-value positive';
-                    els.obiFill.style.background = 'linear-gradient(90deg, var(--warn), var(--buy))';
-                } else if (obi < -0.2) {
-                    els.metricObi.className = 'metric-value negative';
-                    els.obiFill.style.background = 'linear-gradient(90deg, var(--sell), var(--warn))';
+                // L5 OBI
+                els.metricObiL5.textContent = obiL5.toFixed(3);
+                if (obiL5 > 0.2) {
+                    els.metricObiL5.className = 'metric-value positive';
+                } else if (obiL5 < -0.2) {
+                    els.metricObiL5.className = 'metric-value negative';
                 } else {
-                    els.metricObi.className = 'metric-value neutral';
-                    els.obiFill.style.background = 'linear-gradient(90deg, var(--sell), var(--warn), var(--buy))';
+                    els.metricObiL5.className = 'metric-value neutral';
+                }
+
+                // L20 OBI
+                els.metricObiL20.textContent = obiL20.toFixed(3);
+                if (obiL20 > 0.2) {
+                    els.metricObiL20.className = 'metric-value positive';
+                } else if (obiL20 < -0.2) {
+                    els.metricObiL20.className = 'metric-value negative';
+                } else {
+                    els.metricObiL20.className = 'metric-value neutral';
+                }
+
+                // Feed latency
+                if (lastTickTime) {
+                    const latency = Date.now() - lastTickTime;
+                    els.metricLatency.textContent = latency.toFixed(0);
+                    if (latency > 1000) {
+                        els.metricLatency.className = 'metric-value latency';
+                    } else {
+                        els.metricLatency.className = 'metric-value neutral';
+                    }
+                    latencyHistory.push({ t: Date.now(), v: latency });
+                    if (latencyHistory.length > MAX_POINTS) latencyHistory.shift();
                 }
 
                 // Chart updates
                 const now = Date.now();
                 priceHistory.push({ t: now, v: mid });
-                obiHistory.push({ t: now, v: obi });
-                spreadHistory.push({ t: now, v: spreadBps });
+                obiL5History.push({ t: now, v: obiL5 });
+                obiL20History.push({ t: now, v: obiL20 });
 
                 if (priceHistory.length > MAX_POINTS) priceHistory.shift();
-                if (obiHistory.length > MAX_POINTS) obiHistory.shift();
-                if (spreadHistory.length > MAX_POINTS) spreadHistory.shift();
+                if (obiL5History.length > MAX_POINTS) obiL5History.shift();
+                if (obiL20History.length > MAX_POINTS) obiL20History.shift();
 
                 chartPrice.data.datasets[0].data = priceHistory.map(p => ({ x: p.t, y: p.v }));
                 chartPrice.update('none');
 
-                chartObi.data.datasets[0].data = obiHistory.map(o => ({ x: o.t, y: o.v }));
+                chartObi.data.datasets[0].data = obiL5History.map(o => ({ x: o.t, y: o.v }));
+                chartObi.data.datasets[1].data = obiL20History.map(o => ({ x: o.t, y: o.v }));
                 chartObi.update('none');
 
-                chartToxicity.data.datasets[1].data = spreadHistory.map(s => ({ x: s.t, y: s.v }));
-                chartToxicity.update('none');
+                chartFlow.data.datasets[1].data = latencyHistory.map(l => ({ x: l.t, y: l.v }));
+                chartFlow.update('none');
             }
         }
 
@@ -746,62 +855,56 @@
 
             els.tradeCount.textContent = `${trades.length} trades`;
 
-            // Compute trade intensity (trades per second over last 60s)
+            // Net aggressive flow over rolling 10s
             const nowMs = Date.now();
-            const recent = trades.filter(t => nowMs - t.time <= 60000);
-            const intensity = (recent.length / 60).toFixed(1);
-            els.intensityLabel.textContent = `Intensity: ${intensity} /s`;
+            const recent = trades.filter(t => nowMs - t.time <= 10000);
+            const buyVol = recent.filter(t => t.side === 'buy').reduce((a, b) => a + b.size, 0);
+            const sellVol = recent.filter(t => t.side === 'sell').reduce((a, b) => a + b.size, 0);
+            const netFlow = buyVol - sellVol;
 
-            // Compute VPIN and toxicity from trade flow
-            const buyVol = trades.filter(t => t.side === 'buy').reduce((a, b) => a + b.size, 0);
-            const sellVol = trades.filter(t => t.side === 'sell').reduce((a, b) => a + b.size, 0);
-            const totalVol = buyVol + sellVol;
+            els.netFlowLabel.textContent = `Net Flow 10s: ${netFlow >= 0 ? '+' : ''}${netFlow.toFixed(4)}`;
+            els.netFlowLabel.style.color = netFlow > 0 ? 'var(--buy)' : netFlow < 0 ? 'var(--sell)' : 'var(--muted)';
 
-            if (totalVol > 0) {
-                const vpin = Math.abs(buyVol - sellVol) / totalVol;
-                const toxicity = (buyVol - sellVol) / totalVol;
+            flowHistory.push({ t: nowMs, v: netFlow });
+            if (flowHistory.length > MAX_POINTS) flowHistory.shift();
 
-                els.metricVpin.textContent = vpin.toFixed(3);
-
-                if (vpin > 0.6) {
-                    els.metricVpin.className = 'metric-value toxic';
-                } else if (vpin > 0.3) {
-                    els.metricVpin.className = 'metric-value neutral';
-                } else {
-                    els.metricVpin.className = 'metric-value neutral';
-                }
-
-                vpinHistory.push({ t: now, v: vpin });
-                toxicityHistory.push({ t: now, v: toxicity });
-
-                if (vpinHistory.length > MAX_POINTS) vpinHistory.shift();
-                if (toxicityHistory.length > MAX_POINTS) toxicityHistory.shift();
-
-                chartObi.data.datasets[1].data = vpinHistory.map(v => ({ x: v.t, y: v.v }));
-                chartObi.update('none');
-
-                chartToxicity.data.datasets[0].data = toxicityHistory.map(t => ({ x: t.t, y: t.v }));
-                chartToxicity.update('none');
-            }
+            chartFlow.data.datasets[0].data = flowHistory.map(f => ({ x: f.t, y: f.v }));
+            chartFlow.update('none');
         }
 
-        // WebSocket
+        // ============ Cascading WebSocket Connector ============
         function connect() {
-            if (ws) ws.close();
-            log(`Connecting to ${wsUrl}`, 'warn');
-            ws = new WebSocket(wsUrl);
+            if (isManualOverride && currentMode === 'replay') return;
+            if (ws) {
+                try { ws.close(); } catch (e) {}
+                ws = null;
+            }
+
+            log('Attempting primary: Binance Vision', 'warn');
+            feedStartTime = Date.now();
+
+            // Try primary: Binance Vision
+            const primaryTimeout = setTimeout(() => {
+                if (!lastTickTime && currentMode !== 'replay' && !isManualOverride) {
+                    log('Primary timeout — trying Coinbase fallback', 'warn');
+                    trySecondary();
+                }
+            }, PRIMARY_TIMEOUT_MS);
+
+            ws = new WebSocket(WS_PRIMARY);
 
             ws.onopen = () => {
-                setStatus(true);
-                clearTimeout(reconnectTimeout);
+                log('Primary WebSocket connected', 'ok');
             };
 
             ws.onmessage = (event) => {
                 try {
                     const msg = JSON.parse(event.data);
+                    lastTickTime = Date.now();
 
                     if (msg.e === 'depthUpdate') {
-                        // Binance depth delta
+                        clearTimeout(primaryTimeout);
+                        if (currentMode !== 'live') setMode('live', true);
                         for (const [p, s] of msg.b) {
                             const price = parseFloat(p);
                             const size = parseFloat(s);
@@ -825,57 +928,263 @@
             };
 
             ws.onerror = () => {
-                setStatus(false);
-                log('WebSocket error', 'err');
+                log('Primary WebSocket error', 'err');
+                if (!lastTickTime && currentMode !== 'replay' && !isManualOverride) {
+                    clearTimeout(primaryTimeout);
+                    trySecondary();
+                }
             };
 
             ws.onclose = () => {
-                setStatus(false);
-                log('WebSocket closed, reconnecting&hellip;', 'warn');
-                reconnectTimeout = setTimeout(connect, 1500);
+                if (!lastTickTime && currentMode !== 'replay' && !isManualOverride) {
+                    log('Primary WebSocket closed', 'warn');
+                    clearTimeout(primaryTimeout);
+                    trySecondary();
+                }
             };
         }
+
+        function trySecondary() {
+            log('Trying secondary: Coinbase Exchange', 'warn');
+            const secondaryTimeout = setTimeout(() => {
+                if (!lastTickTime && currentMode !== 'replay' && !isManualOverride) {
+                    log('All WebSocket feeds blocked — switching to Replay Demo', 'warn');
+                    switchToReplay();
+                }
+            }, SECONDARY_TIMEOUT_MS);
+
+            try {
+                ws = new WebSocket(WS_SECONDARY);
+
+                ws.onopen = () => {
+                    // Subscribe to BTC-USD level2_batch and matches
+                    const subscribe = {
+                        type: 'subscribe',
+                        product_ids: [COINBASE_SYMBOL],
+                        channels: ['level2_batch', 'matches']
+                    };
+                    ws.send(JSON.stringify(subscribe));
+                };
+
+                ws.onmessage = (event) => {
+                    try {
+                        const msg = JSON.parse(event.data);
+                        lastTickTime = Date.now();
+                        clearTimeout(secondaryTimeout);
+
+                        if (currentMode !== 'live') setMode('live', true);
+
+                        if (msg.type === 'l2_batch' || msg.type === 'snapshot') {
+                            bids.clear();
+                            asks.clear();
+                            for (const [p, s, _n] of (msg.bids || [])) {
+                                bids.set(parseFloat(p), parseFloat(s));
+                            }
+                            for (const [p, s, _n] of (msg.asks || [])) {
+                                asks.set(parseFloat(p), parseFloat(s));
+                            }
+                            renderTable();
+                            updateMetrics();
+                        } else if (msg.type === 'l2_update') {
+                            for (const change of (msg.changes || [])) {
+                                const side = change[0];
+                                const price = parseFloat(change[1]);
+                                const size = parseFloat(change[2]);
+                                if (side === 'buy') {
+                                    if (size === 0) bids.delete(price);
+                                    else bids.set(price, size);
+                                } else {
+                                    if (size === 0) asks.delete(price);
+                                    else asks.set(price, size);
+                                }
+                            }
+                            renderTable();
+                            updateMetrics();
+                        } else if (msg.type === 'match') {
+                            addTrade(
+                                parseFloat(msg.price),
+                                parseFloat(msg.size),
+                                msg.side,
+                                new Date(msg.time).getTime()
+                            );
+                        }
+                    } catch (e) {
+                        console.error('Coinbase parse error', e);
+                    }
+                };
+
+                ws.onerror = () => {
+                    log('Coinbase WebSocket error', 'err');
+                    if (!lastTickTime && currentMode !== 'replay' && !isManualOverride) {
+                        clearTimeout(secondaryTimeout);
+                        switchToReplay();
+                    }
+                };
+
+                ws.onclose = () => {
+                    if (!lastTickTime && currentMode !== 'replay' && !isManualOverride) {
+                        log('Coinbase WebSocket closed', 'warn');
+                        clearTimeout(secondaryTimeout);
+                        switchToReplay();
+                    }
+                };
+            } catch (e) {
+                clearTimeout(secondaryTimeout);
+                switchToReplay();
+            }
+        }
+
+        // ============ Replay Mode (Deterministic) ============
+        function switchToReplay() {
+            if (isManualOverride && currentMode === 'live') return;
+            isManualOverride = false;
+            setMode('replay', true);
+            log('Replay mode: deterministic L2 orderbook + trade tape', 'replay');
+
+            if (ws) {
+                try { ws.close(); } catch (e) {}
+                ws = null;
+            }
+
+            // Seed random for deterministic replay
+            const seed = 12345;
+            let randState = seed;
+            function rand() {
+                randState = (randState * 1103515245 + 12345) & 0x7fffffff;
+                return randState / 0x7fffffff;
+            }
+
+            // Generate initial order book around mid price
+            let midPrice = 50000 + rand() * 1000;
+            bids.clear();
+            asks.clear();
+
+            for (let i = 1; i <= 20; i++) {
+                const bidSize = 0.5 + rand() * 5.0;
+                const askSize = 0.5 + rand() * 5.0;
+                bids.set(midPrice - i * 10 - rand() * 5, bidSize);
+                asks.set(midPrice + i * 10 + rand() * 5, askSize);
+            }
+
+            let tradeIndex = 0;
+            const totalTicks = 600; // 60 seconds at 100ms
+
+            replayInterval = setInterval(() => {
+                if (!isReplay) {
+                    clearInterval(replayInterval);
+                    return;
+                }
+
+                // Random walk mid price
+                const drift = (rand() - 0.5) * 20;
+                midPrice += drift;
+
+                // Update order book (some levels change)
+                if (rand() > 0.3) {
+                    const bidPrice = midPrice - 10 - rand() * 100;
+                    const bidSize = 0.1 + rand() * 10.0;
+                    bids.set(bidPrice, bidSize);
+                }
+                if (rand() > 0.3) {
+                    const askPrice = midPrice + 10 + rand() * 100;
+                    const askSize = 0.1 + rand() * 10.0;
+                    asks.set(askPrice, askSize);
+                }
+
+                // Randomly remove some levels
+                if (rand() > 0.8) {
+                    const bidKeys = [...bids.keys()];
+                    if (bidKeys.length > 5) {
+                        bids.delete(bidKeys[Math.floor(rand() * bidKeys.length)]);
+                    }
+                }
+                if (rand() > 0.8) {
+                    const askKeys = [...asks.keys()];
+                    if (askKeys.length > 5) {
+                        asks.delete(askKeys[Math.floor(rand() * askKeys.length)]);
+                    }
+                }
+
+                // Generate trade
+                const tradeSize = 0.1 + rand() * 2.0;
+                const tradeSide = rand() > 0.5 ? 'buy' : 'sell';
+                const tradePrice = midPrice + (rand() - 0.5) * 5;
+                addTrade(tradePrice, tradeSize, tradeSide, Date.now());
+
+                lastTickTime = Date.now();
+                renderTable();
+                updateMetrics();
+
+                tradeIndex++;
+                if (tradeIndex >= totalTicks) {
+                    tradeIndex = 0; // Loop the replay
+                }
+            }, 100);
+        }
+
+        function switchToLive() {
+            isManualOverride = true;
+            if (replayInterval) {
+                clearInterval(replayInterval);
+                replayInterval = null;
+            }
+            bids.clear();
+            asks.clear();
+            trades = [];
+            lastTickTime = null;
+            log('Manual override — attempting live reconnect', 'warn');
+            setMode('connecting', false);
+            connect();
+        }
+
+        // ============ Initialization ============
+        initCharts();
+        connect();
 
         // Symbol change handler
         els.symbolSelect.addEventListener('change', (e) => {
             SYMBOL = e.target.value;
-            wsUrl = `${WS_BASE}/${SYMBOL.toLowerCase()}@depth@100ms/${SYMBOL.toLowerCase()}@aggTrade`;
             bids.clear();
             asks.clear();
             trades = [];
             priceHistory = [];
-            obiHistory = [];
-            vpinHistory = [];
-            toxicityHistory = [];
-            spreadHistory = [];
+            obiL5History = [];
+            obiL20History = [];
+            flowHistory = [];
+            latencyHistory = [];
+            lastTickTime = null;
             els.bidsBody.innerHTML = '';
             els.asksBody.innerHTML = '';
             els.metricBid.textContent = '--';
             els.metricAsk.textContent = '--';
             els.metricSpread.textContent = '--';
-            els.metricObi.textContent = '--';
-            els.metricVpin.textContent = '--';
+            els.metricObiL5.textContent = '--';
+            els.metricObiL20.textContent = '--';
+            els.metricLatency.textContent = '--';
             els.tradeCount.textContent = '0 trades';
-            els.intensityLabel.textContent = 'Intensity: -- /s';
+            els.netFlowLabel.textContent = 'Net Flow 10s: --';
             chartPrice.data.datasets[0].data = Array(MAX_POINTS).fill(null);
             chartPrice.update();
             chartObi.data.datasets[0].data = Array(MAX_POINTS).fill(null);
             chartObi.data.datasets[1].data = Array(MAX_POINTS).fill(null);
             chartObi.update();
-            chartToxicity.data.datasets[0].data = Array(MAX_POINTS).fill(null);
-            chartToxicity.data.datasets[1].data = Array(MAX_POINTS).fill(null);
-            chartToxicity.update();
+            chartFlow.data.datasets[0].data = Array(MAX_POINTS).fill(null);
+            chartFlow.data.datasets[1].data = Array(MAX_POINTS).fill(null);
+            chartFlow.update();
             log(`Switched to ${SYMBOL}`, 'warn');
+            if (replayInterval) {
+                clearInterval(replayInterval);
+                replayInterval = null;
+            }
+            isReplay = false;
             connect();
         });
 
-        // Init
-        initCharts();
-        connect();
-
         // Auto-reconnect on visibility change
         document.addEventListener('visibilitychange', () => {
-            if (!document.hidden && !isConnected) connect();
+            if (!document.hidden && !isConnected && !isReplay && !isManualOverride) {
+                connect();
+            }
         });
     </script>
 </body>
