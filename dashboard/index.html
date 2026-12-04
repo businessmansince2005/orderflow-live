@@ -243,11 +243,20 @@ function captureEls() {
 let chartPrice, chartObi, chartVpin;
 
 // ============ Charts ============
+function getChart(id) {
+  const canvas = $(id);
+  return canvas ? Chart.getChart(canvas) : null;
+}
 function initCharts() {
   if (typeof Chart === 'undefined') { console.warn('Chart.js not loaded — charts disabled'); return; }
-  chartPrice = new Chart($('chartPrice'), { type: 'line', data: { labels: [], datasets: [{ label: 'Mid Price', data: [], borderColor: '#00d4aa', borderWidth: 2, pointRadius: 0 }] }, options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: false } }, scales: { x: { display: false }, y: { grid: { color: '#1a1a22' }, ticks: { color: '#8b8b93' } } } } });
-  chartObi = new Chart($('chartObi'), { type: 'line', data: { labels: [], datasets: [ { label: 'L1 OBI', data: [], borderColor: '#ffb300', borderWidth: 2, pointRadius: 0 }, { label: 'L5 OBI', data: [], borderColor: '#00d4aa', borderWidth: 2, pointRadius: 0 }, { label: 'L20 OBI', data: [], borderColor: '#8b8b93', borderWidth: 2, pointRadius: 0 } ] }, options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: true, position: 'bottom', labels: { color: '#8b8b93', font: { size: 10 } } } }, scales: { x: { display: false }, y: { min: -1, max: 1, grid: { color: '#1a1a22' }, ticks: { color: '#8b8b93' } } } } });
-  chartVpin = new Chart($('chartVpin'), { type: 'line', data: { labels: [], datasets: [ { label: 'VPIN', data: [], borderColor: '#ff6b6b', borderWidth: 2, pointRadius: 0 }, { label: 'Micro Edge', data: [], borderColor: '#00d4aa', borderWidth: 2, pointRadius: 0 } ] }, options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: true, position: 'bottom', labels: { color: '#8b8b93', font: { size: 10 } } } }, scales: { x: { display: false }, y: { grid: { color: '#1a1a22' }, ticks: { color: '#8b8b93' } } } } });
+  // Destroy any existing charts on these canvases
+  ['chartPrice', 'chartObi', 'chartVpin'].forEach(id => {
+    const existing = Chart.getChart($(id));
+    if (existing) existing.destroy();
+  });
+  chartPrice = new Chart($('chartPrice'), { type: 'line', data: { labels: [], datasets: [{ label: 'Mid Price', data: [], borderColor: '#00d4aa', borderWidth: 2, pointRadius: 0, fill: false }] }, options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: false } }, scales: { x: { display: false, type: 'time' }, y: { grid: { color: '#1a1a22' }, ticks: { color: '#8b8b93' } } } } });
+  chartObi = new Chart($('chartObi'), { type: 'line', data: { labels: [], datasets: [ { label: 'L1 OBI', data: [], borderColor: '#ffb300', borderWidth: 2, pointRadius: 0, fill: false }, { label: 'L5 OBI', data: [], borderColor: '#00d4aa', borderWidth: 2, pointRadius: 0, fill: false }, { label: 'L20 OBI', data: [], borderColor: '#8b8b93', borderWidth: 2, pointRadius: 0, fill: false } ] }, options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: true, position: 'bottom', labels: { color: '#8b8b93', font: { size: 10 } } } }, scales: { x: { display: false, type: 'time' }, y: { min: -1, max: 1, grid: { color: '#1a1a22' }, ticks: { color: '#8b8b93' } } } } });
+  chartVpin = new Chart($('chartVpin'), { type: 'line', data: { labels: [], datasets: [ { label: 'VPIN', data: [], borderColor: '#ff6b6b', borderWidth: 2, pointRadius: 0, fill: false }, { label: 'Micro Edge', data: [], borderColor: '#00d4aa', borderWidth: 2, pointRadius: 0, fill: false } ] }, options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: true, position: 'bottom', labels: { color: '#8b8b93', font: { size: 10 } } } }, scales: { x: { display: false, type: 'time' }, y: { grid: { color: '#1a1a22' }, ticks: { color: '#8b8b93' } } } } });
 }
 
 // ============ Logging & Status ============
@@ -414,15 +423,15 @@ function updateMetrics() {
     if (obiL1History.length > MAX_POINTS) obiL1History.shift();
     if (obiL5History.length > MAX_POINTS) obiL5History.shift();
     if (obiL20History.length > MAX_POINTS) obiL20History.shift();
-    if (chartPrice) { chartPrice.data.datasets[0].data = priceHistory.map(p => ({ x: p.t, y: p.v })); chartPrice.update('none'); }
-    if (chartObi) { chartObi.data.datasets[0].data = obiL1History.map(o => ({ x: o.t, y: o.v })); chartObi.data.datasets[1].data = obiL5History.map(o => ({ x: o.t, y: o.v })); chartObi.data.datasets[2].data = obiL20History.map(o => ({ x: o.t, y: o.v })); chartObi.update('none'); }
+    if (chartPrice) { chartPrice.data.labels = priceHistory.map(p => p.t); chartPrice.data.datasets[0].data = priceHistory.map(p => p.v); chartPrice.update('none'); }
+    if (chartObi) { chartObi.data.labels = obiL1History.map(o => o.t); chartObi.data.datasets[0].data = obiL1History.map(o => o.v); chartObi.data.datasets[1].data = obiL5History.map(o => o.v); chartObi.data.datasets[2].data = obiL20History.map(o => o.v); chartObi.update('none'); }
     const vpinNow = computeVPIN();
     const mpNow = computeMicroPrice();
     if (vpinNow !== null) vpinHistory.push({ t: now, v: vpinNow });
     if (mpNow.edgeBps !== null) microEdgeHistory.push({ t: now, v: mpNow.edgeBps });
     if (vpinHistory.length > MAX_POINTS) vpinHistory.shift();
     if (microEdgeHistory.length > MAX_POINTS) microEdgeHistory.shift();
-    if (chartVpin) { chartVpin.data.datasets[0].data = vpinHistory.map(v => ({ x: v.t, y: v.v })); chartVpin.data.datasets[1].data = microEdgeHistory.map(m => ({ x: m.t, y: m.v })); chartVpin.update('none'); }
+    if (chartVpin) { chartVpin.data.labels = vpinHistory.map(v => v.t); chartVpin.data.datasets[0].data = vpinHistory.map(v => v.v); chartVpin.data.datasets[1].data = microEdgeHistory.map(m => m.v); chartVpin.update('none'); }
   }
 }
 const WS_KRAKEN = 'wss://ws.kraken.com/v2';
@@ -586,9 +595,9 @@ document.addEventListener('DOMContentLoaded', () => {
       setText('metricObiL1', '--'); setText('metricObiL5', '--'); setText('metricObiL20', '--');
       setText('metricMicroEdge', '--'); setText('metricVpin', '--'); setText('metricNetFlow', '--'); setText('metricLatency', '--');
       setText('tradeCount', '0 trades');
-      if (chartPrice) { chartPrice.data.datasets[0].data = Array(MAX_POINTS).fill(null); chartPrice.update(); }
-      if (chartObi) { chartObi.data.datasets[0].data = Array(MAX_POINTS).fill(null); chartObi.data.datasets[1].data = Array(MAX_POINTS).fill(null); chartObi.data.datasets[2].data = Array(MAX_POINTS).fill(null); chartObi.update(); }
-      if (chartVpin) { chartVpin.data.datasets[0].data = Array(MAX_POINTS).fill(null); chartVpin.data.datasets[1].data = Array(MAX_POINTS).fill(null); chartVpin.update(); }
+      if (chartPrice) { chartPrice.data.labels = []; chartPrice.data.datasets[0].data = []; chartPrice.update(); }
+      if (chartObi) { chartObi.data.labels = []; chartObi.data.datasets[0].data = []; chartObi.data.datasets[1].data = []; chartObi.data.datasets[2].data = []; chartObi.update(); }
+      if (chartVpin) { chartVpin.data.labels = []; chartVpin.data.datasets[0].data = []; chartVpin.data.datasets[1].data = []; chartVpin.update(); }
       log(`Switched to ${SYMBOL}`, 'warn');
       if (replayInterval) { clearInterval(replayInterval); replayInterval = null; }
       isReplay = false;
