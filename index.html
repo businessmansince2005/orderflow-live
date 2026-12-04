@@ -418,11 +418,13 @@ function updateMetrics() {
     if (chartVpin) { chartVpin.data.datasets[0].data = vpinHistory.map(v => ({ x: v.t, y: v.v })); chartVpin.data.datasets[1].data = microEdgeHistory.map(m => ({ x: m.t, y: m.v })); chartVpin.update('none'); }
   }
 }
-const WS_BINANCE = `wss://data-stream.binance.vision/stream?streams=${SYMBOL.toLowerCase()}@depth20@100ms/${SYMBOL.toLowerCase()}@aggTrade`;
 const WS_KRAKEN = 'wss://ws.kraken.com/v2';
 const PRIMARY_TIMEOUT = 2000;
 const SECONDARY_TIMEOUT = 500;
 const TOTAL_FALLBACK = 2500;
+function wsBinanceUrl(symbol) {
+  return `wss://data-stream.binance.vision/stream?streams=${symbol.toLowerCase()}@depth20@100ms/${symbol.toLowerCase()}@aggTrade`;
+}
 // ============ Deterministic Market Simulator (150ms) ============
 function simulateMarketTick() {
   let seed = 424242;
@@ -450,7 +452,7 @@ function connect() {
       clearTimeout(t1); trySecondary();
     }
   }, PRIMARY_TIMEOUT);
-  ws = new WebSocket(WS_BINANCE);
+  ws = new WebSocket(wsBinanceUrl(SYMBOL));
   ws.onopen = () => { log('Binance Vision connected', 'ok'); };
   ws.onmessage = (event) => {
     try {
