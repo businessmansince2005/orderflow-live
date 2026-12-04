@@ -153,7 +153,7 @@ details[open] .methodology-summary::after { content: '▲'; }
 <p>Tracks top-5 ask/bid cancellation velocity. Flags when depth collapses &gt;60% in &lt;200ms (micro-liquidity vacuum).</p>
 
 <h3>Architecture</h3>
-<p>3-tier cascading WebSocket: Binance Vision (primary) → Kraken/Coinbase (secondary) → Deterministic Replay (fallback at 2.5s). Client-side L2 reconstruction; no backend required.</p>
+<p>3-tier cascading WebSocket: Binance (primary) → Kraken/Coinbase (secondary) → Deterministic Replay (fallback at 2.5s). Client-side L2 reconstruction; no backend required.</p>
 </div>
 </details>
 <script>
@@ -423,7 +423,7 @@ const PRIMARY_TIMEOUT = 2000;
 const SECONDARY_TIMEOUT = 500;
 const TOTAL_FALLBACK = 2500;
 function wsBinanceUrl(symbol) {
-  return `wss://data-stream.binance.vision/stream?streams=${symbol.toLowerCase()}@depth20@100ms/${symbol.toLowerCase()}@aggTrade`;
+  return `wss://stream.binance.com:9443/stream?streams=${symbol.toLowerCase()}@depth20@100ms/${symbol.toLowerCase()}@aggTrade`;
 }
 // ============ Deterministic Market Simulator (150ms) ============
 function simulateMarketTick() {
@@ -444,7 +444,7 @@ function simulateMarketTick() {
 function connect() {
   if (isManualOverride && currentMode === 'replay') return;
   if (ws) { try { ws.close(); } catch (e) {} ws = null; }
-  log('Connecting Tier 1: Binance Vision (' + SYMBOL + ')', 'warn');
+  log('Connecting Tier 1: Binance (' + SYMBOL + ')', 'warn');
   feedStartTime = Date.now();
   const t1 = setTimeout(() => {
     if (!lastTickTime && currentMode !== 'replay' && !isManualOverride) {
@@ -454,7 +454,7 @@ function connect() {
   }, PRIMARY_TIMEOUT);
   ws = new WebSocket(wsBinanceUrl(SYMBOL));
   const currentWs = ws;
-  ws.onopen = () => { log('Binance Vision connected', 'ok'); };
+  ws.onopen = () => { log('Binance connected', 'ok'); };
   ws.onmessage = (event) => {
     try {
       let msg = JSON.parse(event.data);
