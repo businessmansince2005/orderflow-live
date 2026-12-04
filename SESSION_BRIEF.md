@@ -4,8 +4,8 @@
 - Path: /home/ubuntu/orderflow-live
 - GitHub repo: https://github.com/businessmansince2005/orderflow-live
 - GitHub Pages URL: https://businessmansince2005.github.io/orderflow-live/
-- Status: active
-- Last updated: 2026-12-04
+- Status: deployed
+- Last updated: 2026-12-04 (real-time dashboard deployed, engine tests passing, ready for OCI backend deploy)
 
 ## Entry Points
 - Backend: src/api.py (FastAPI + WebSocket order book engine)
