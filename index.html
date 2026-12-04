@@ -436,15 +436,15 @@ function wsBinanceUrl(symbol) {
 function simulateMarketTick() {
   let seed = 424242;
   function rand() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
-  let midPrice = (SYMBOL_BASE_PRICES[SYMBOL] || 50000) + (rand() - 0.5) * 200;
+  let midPrice = (SYMBOL_BASE_PRICES[SYMBOL] || 50000) * (1 + (rand() - 0.5) * 0.02);
   bids.clear(); asks.clear();
   for (let i = 1; i <= 20; i++) {
-    bids.set(midPrice - i * 10 - rand() * 5, 0.1 + rand() * 10);
-    asks.set(midPrice + i * 10 + rand() * 5, 0.1 + rand() * 10);
+    bids.set(midPrice - i * midPrice * 0.001 - rand() * midPrice * 0.005, 0.1 + rand() * 10);
+    asks.set(midPrice + i * midPrice * 0.001 + rand() * midPrice * 0.005, 0.1 + rand() * 10);
   }
   const sz = 0.1 + rand() * 2;
   const side = rand() > 0.5 ? 'buy' : 'sell';
-  addTradeUI(midPrice + (rand() - 0.5) * 5, sz, side, Date.now());
+  addTradeUI(midPrice + (rand() - 0.5) * midPrice * 0.01, sz, side, Date.now());
   lastTickTime = Date.now();
   renderTable(); updateMetrics();
 }
@@ -530,18 +530,18 @@ function switchToReplay() {
   function rand() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
   bids.clear(); asks.clear();
   for (let i = 1; i <= 20; i++) {
-    bids.set(midPrice - i * 10 - rand() * 5, 0.5 + rand() * 5);
-    asks.set(midPrice + i * 10 + rand() * 5, 0.5 + rand() * 5);
+    bids.set(midPrice - i * midPrice * 0.001 - rand() * midPrice * 0.005, 0.5 + rand() * 5);
+    asks.set(midPrice + i * midPrice * 0.001 + rand() * midPrice * 0.005, 0.5 + rand() * 5);
   }
   replayInterval = setInterval(() => {
     if (!isReplay) { clearInterval(replayInterval); return; }
-    midPrice += (rand() - 0.5) * 20;
-    if (rand() > 0.3) bids.set(midPrice - 10 - rand() * 100, 0.1 + rand() * 10);
-    if (rand() > 0.3) asks.set(midPrice + 10 + rand() * 100, 0.1 + rand() * 10);
+    midPrice *= (1 + (rand() - 0.5) * 0.002);
+    if (rand() > 0.3) bids.set(midPrice - midPrice * 0.001 - rand() * midPrice * 0.005, 0.1 + rand() * 10);
+    if (rand() > 0.3) asks.set(midPrice + midPrice * 0.001 + rand() * midPrice * 0.005, 0.1 + rand() * 10);
     if (rand() > 0.8) { const k = [...bids.keys()]; if (k.length > 5) bids.delete(k[Math.floor(rand() * k.length)]); }
     if (rand() > 0.8) { const k = [...asks.keys()]; if (k.length > 5) asks.delete(k[Math.floor(rand() * k.length)]); }
     const sz = 0.1 + rand() * 2, side = rand() > 0.5 ? 'buy' : 'sell';
-    addTradeUI(midPrice + (rand() - 0.5) * 5, sz, side, Date.now());
+    addTradeUI(midPrice * (1 + (rand() - 0.5) * 0.01), sz, side, Date.now());
     lastTickTime = Date.now();
     renderTable(); updateMetrics();
   }, 100);
@@ -560,8 +560,8 @@ function seedInitialOrderBook() {
   function rand() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
   bids.clear(); asks.clear();
   for (let i = 1; i <= 20; i++) {
-    bids.set(midPrice - i * 10 - rand() * 5, 0.5 + rand() * 5);
-    asks.set(midPrice + i * 10 + rand() * 5, 0.5 + rand() * 5);
+    bids.set(midPrice - i * midPrice * 0.001 - rand() * midPrice * 0.005, 0.5 + rand() * 5);
+    asks.set(midPrice + i * midPrice * 0.001 + rand() * midPrice * 0.005, 0.5 + rand() * 5);
   }
   renderTable(); updateMetrics();
   log('Initial order book seeded (live feed connecting...)', 'warn');
