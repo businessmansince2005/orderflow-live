@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <title>OrderFlow Live — Real-Time Market Microstructure</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        :root {
+            --bg: #0a0a0c;
+            --panel: #121217;
+            --panel-hover: #1a1a22;
+            --text: #e8e8ea;
+            --muted: #8b8b93;
+            --accent: #00d4aa;
+            --accent-dim: #00a88c;
+            --buy: #00ff88;
+            --sell: #ff4444;
+            --border: #2a2a33;
+            --warn: #ffb300;
+        }
+
+        body {
+            font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Roboto', 'Helvetica Neue', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            overflow-x: hidden;
+        }
+
+        .app {
+            display: grid;
+            grid-template-columns: 340px 1fr 340px;
+            grid-template-rows: 70px 1fr 220px;
+            height: 100vh;
+            gap: 0;
+        }
+
+        /* Header */
+        .header {
+            grid-column: 1 / -1;
+            background: var(--panel);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 24px;
+            z-index: 100;
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-weight: 700;
+            font-size: 1.25rem;
+            letter-spacing: -0.5px;
+        }
+
+        .logo-dot {
+            width: 8px;
+            height: 8px;
+            background: var(--buy);
+            border-radius: 50%;
+            box-shadow: 0 0 10px var(--buy);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+        .header-right {
+            display: flex;
+            gap: 20px;
+            align-items: center;
+        }
+
+        .status {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.85rem;
+            color: var(--muted);
+        }
+
+        .status-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--sell);
+        }
+
+        .status-dot.live { background: var(--buy); box-shadow: 0 0 8px var(--buy); }
+
+        .symbol-pill {
+            padding: 4px 10px;
+            border-radius: 6px;
+            background: var(--panel-hover);
+            border: 1px solid var(--border);
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: var(--accent);
+        }
+
+        /* Left Panel - Order Book */
+        .panel {
+            background: var(--panel);
+            border-right: 1px solid var(--border);
+            overflow: auto;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .panel:last-child { border-right: none; border-left: 1px solid var(--border); }
+
+        .panel-header {
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border);
+            font-size: 0.8rem;
+            font-weight: 700;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            color: var(--muted);
+            background: var(--panel-hover);
+        }
+
+        .panel-content { padding: 16px 20px; flex: 1; overflow: auto; }
+
+        .order-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .order-table th {
+            text-align: right;
+            font-size: 0.75rem;
+            color: var(--muted);
+            padding: 8px 4px;
+            font-weight: 600;
+        }
+
+        .order-table td {
+            text-align: right;
+            font-size: 0.85rem;
+            padding: 6px 4px;
+            border-bottom: 1px solid var(--border);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .bid-row td { color: var(--buy); }
+        .ask-row td { color: var(--sell); }
+
+        .price-col { width: 40%; }
+        .size-col { width: 40%; }
+        .total-col { width: 20%; }
+
+        /* Center Panel - Metrics & Charts */
+        .center-panel {
+            grid-column: 2 / -2;
+            background: var(--bg);
+            border-right: 1px solid var(--border);
+            border-left: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .metrics-row {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 12px;
+            padding: 16px 24px;
+            background: var(--panel);
+            border-bottom: 1px solid var(--border);
+        }
+
+        .metric-card {
+            background: var(--panel-hover);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .metric-label {
+            font-size: 0.7rem;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+            color: var(--muted);
+        }
+
+        .metric-value {
+            font-size: 1.5rem;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            color: var(--text);
+        }
+
+        .metric-value.positive { color: var(--buy); }
+        .metric-value.negative { color: var(--sell); }
+        .metric-value.neutral { color: var(--accent); }
+
+        .metric-sub {
+            font-size: 0.65rem;
+            color: var(--muted);
+            font-weight: 500;
+        }
+
+        .charts-area {
+            flex: 1;
+            padding: 20px 24px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            overflow: auto;
+        }
+
+        .chart-card {
+            background: var(--panel-hover);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .chart-title {
+            font-size: 0.75rem;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+            color: var(--muted);
+            margin-bottom: 12px;
+        }
+
+        .chart-container {
+            flex: 1;
+            position: relative;
+            height: 240px;
+        }
+
+        /* Right Panel - Trade Feed */
+        .trade-feed {
+            list-style: none;
+            height: 100%;
+            overflow-y: auto;
+        }
+
+        .trade-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 4px;
+            border-bottom: 1px solid var(--border);
+            font-size: 0.8rem;
+            font-variant-numeric: tabular-nums;
+            animation: slideIn 0.3s ease;
+        }
+
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .trade-item.buy { color: var(--buy); }
+        .trade-item.sell { color: var(--sell); }
+
+        .trade-time { color: var(--muted); font-size: 0.7rem; }
+        .trade-size { font-weight: 600; }
+
+        /* Bottom Panel - Log */
+        .bottom-panel {
+            grid-column: 1 / -1;
+            background: var(--panel);
+            border-top: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .log-entries {
+            flex: 1;
+            padding: 12px 20px;
+            font-family: 'Menlo', 'Monaco', monospace;
+            font-size: 0.75rem;
+            color: var(--muted);
+            overflow-y: auto;
+        }
+
+        .log-entry { margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .log-entry.ok { color: var(--buy); }
+        .log-entry.warn { color: var(--warn); }
+        .log-entry.err { color: var(--sell); }
+
+        .obi-gauge {
+            width: 100%;
+            height: 6px;
+            background: var(--border);
+            border-radius: 3px;
+            margin-top: 6px;
+            overflow: hidden;
+        }
+
+        .obi-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--sell), var(--warn), var(--buy));
+            width: 50%;
+            transition: width 0.3s ease, background 0.3s ease;
+        }
+
+        /* Responsive */
+        @media (max-width: 1200px) {
+            .app { grid-template-columns: 1fr; grid-template-rows: 70px 200px 1fr 200px; }
+            .center-panel { grid-column: 1; grid-row: 3; border-left: none; border-right: none; }
+            .panel:nth-child(2) { grid-row: 2; border-right: none; border-bottom: 1px solid var(--border); }
+            .panel:nth-child(3) { grid-row: 2; border-left: none; border-bottom: 1px solid var(--border); }
+            .bottom-panel { grid-row: 4; }
+        }
+    </style>
+</head>
+<body>
+    <div class="app">
+        <!-- Header -->
+        <div class="header">
+            <div class="logo">
+                <div class="logo-dot"></div>
+                ORDERFLOW<span style="color:var(--accent)">.LIVE</span>
+            </div>
+            <div class="header-right">
+                <div class="status">
+                    <span class="status-dot" id="statusDot"></span>
+                    <span id="statusText">Connecting&hellip;</span>
+                </div>
+                <span class="symbol-pill" id="symbolPill">BTCUSDT</span>
+            </div>
+        </div>
+
+        <!-- Left: Bids -->
+        <div class="panel">
+            <div class="panel-header">BIDS (Buy)</div>
+            <div class="panel-content">
+                <table class="order-table" id="bidsTable">
+                    <thead><tr><th class="price-col">Price</th><th class="size-col">Size</th><th class="total-col">Total</th></tr></thead>
+                    <tbody id="bidsBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Center: Metrics + Charts -->
+        <div class="center-panel">
+            <div class="metrics-row">
+                <div class="metric-card">
+                    <div class="metric-label">Best Bid</div>
+                    <div class="metric-value neutral" id="metricBid">--</div>
+                    <div class="metric-sub">USD</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">Best Ask</div>
+                    <div class="metric-value neutral" id="metricAsk">--</div>
+                    <div class="metric-sub">USD</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">Spread</div>
+                    <div class="metric-value neutral" id="metricSpread">--</div>
+                    <div class="metric-sub">bps</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">OBI</div>
+                    <div class="metric-value neutral" id="metricObi">--</div>
+                    <div class="metric-sub">[-1, +1] buy pressure</div>
+                    <div class="obi-gauge"><div class="obi-fill" id="obiFill"></div></div>
+                </div>
+            </div>
+            <div class="charts-area">
+                <div class="chart-card">
+                    <div class="chart-title">Mid Price</div>
+                    <div class="chart-container"><canvas id="chartPrice"></canvas></div>
+                </div>
+                <div class="chart-card">
+                    <div class="chart-title">OBI / Spread</div>
+                    <div class="chart-container"><canvas id="chartObi"></canvas></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right: Asks -->
+        <div class="panel">
+            <div class="panel-header">ASKS (Sell)</div>
+            <div class="panel-content">
+                <table class="order-table" id="asksTable">
+                    <thead><tr><th class="price-col">Price</th><th class="size-col">Size</th><th class="total-col">Total</th></tr></thead>
+                    <tbody id="asksBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Bottom: Trade Feed + Log -->
+        <div class="bottom-panel">
+            <div style="display:flex; align-items:center; gap:12px; padding:10px 20px; border-bottom:1px solid var(--border); background:var(--panel-hover);">
+                <span style="font-size:0.7rem; font-weight:700; letter-spacing:1px; text-transform:uppercase; color:var(--muted);">Live Trade Feed</span>
+                <div style="flex:1;"></div>
+                <span id="tradeCount" style="font-size:0.7rem; color:var(--muted);">0 trades</span>
+            </div>
+            <ul class="trade-feed" id="tradeFeed"></ul>
+            <div class="log-entries" id="log"></div>
+        </div>
+    </div>
+
+    <script>
+        // Configuration
+        const SYMBOL = 'BTCUSDT';
+        const WS_URL = `wss://stream.binance.com:9443/ws/${SYMBOL.toLowerCase()}@depth@100ms/${SYMBOL.toLowerCase()}@aggTrade`;
+        const MAX_LEVELS = 15;
+        const MAX_POINTS = 60;
+
+        // State
+        let bids = new Map();  // price -> size
+        let asks = new Map();
+        let trades = [];
+        let priceHistory = [];
+        let obiHistory = [];
+        let spreadHistory = [];
+        let ws = null;
+        let reconnectTimeout = null;
+        let isConnected = false;
+
+        // DOM
+        const els = {
+            bidsBody: document.getElementById('bidsBody'),
+            asksBody: document.getElementById('asksBody'),
+            metricBid: document.getElementById('metricBid'),
+            metricAsk: document.getElementById('metricAsk'),
+            metricSpread: document.getElementById('metricSpread'),
+            metricObi: document.getElementById('metricObi'),
+            obiFill: document.getElementById('obiFill'),
+            statusDot: document.getElementById('statusDot'),
+            statusText: document.getElementById('statusText'),
+            symbolPill: document.getElementById('symbolPill'),
+            tradeFeed: document.getElementById('tradeFeed'),
+            tradeCount: document.getElementById('tradeCount'),
+            log: document.getElementById('log'),
+        };
+
+        // Charts
+        let chartPrice, chartObi;
+
+        function initCharts() {
+            chartPrice = new Chart(document.getElementById('chartPrice'), {
+                type: 'line',
+                data: {
+                    labels: Array(MAX_POINTS).fill(''),
+                    datasets: [{
+                        label: 'Mid Price',
+                        data: Array(MAX_POINTS).fill(null),
+                        borderColor: '#00d4aa',
+                        backgroundColor: 'rgba(0, 212, 170, 0.1)',
+                        borderWidth: 2,
+                        pointRadius: 0,
+                        tension: 0.4,
+                        fill: true,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { display: false },
+                        y: { grid: { color: '#1a1a22' }, ticks: { color: '#8b8b93', font: { size: 10 } } }
+                    }
+                }
+            });
+
+            chartObi = new Chart(document.getElementById('chartObi'), {
+                type: 'line',
+                data: {
+                    labels: Array(MAX_POINTS).fill(''),
+                    datasets: [{
+                        label: 'OBI',
+                        data: Array(MAX_POINTS).fill(null),
+                        borderColor: '#ffb300',
+                        backgroundColor: 'rgba(255, 179, 0, 0.1)',
+                        borderWidth: 2,
+                        pointRadius: 0,
+                        tension: 0.4,
+                        fill: true,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { display: false },
+                        y: { min: -1, max: 1, grid: { color: '#1a1a22' }, ticks: { color: '#8b8b93', font: { size: 10 } } }
+                    }
+                }
+            });
+        }
+
+        // Logging
+        function log(msg, type = 'ok') {
+            const now = new Date().toLocaleTimeString('en-US', { hour12: false });
+            const entry = document.createElement('div');
+            entry.className = `log-entry ${type}`;
+            entry.textContent = `[${now}] ${msg}`;
+            els.log.prepend(entry);
+            if (els.log.children.length > 200) els.log.lastChild.remove();
+        }
+
+        function setStatus(connected) {
+            isConnected = connected;
+            els.statusDot.className = `status-dot ${connected ? 'live' : ''}`;
+            els.statusText.textContent = connected ? 'LIVE — Binance WebSocket' : 'Disconnected — reconnecting&hellip;';
+            els.statusText.style.color = connected ? 'var(--buy)' : 'var(--sell)';
+            if (connected) log('WebSocket connected to Binance depth stream', 'ok');
+        }
+
+        // Order book helpers
+        function sortedBids() {
+            return [...bids.entries()]
+                .filter(([p, s]) => s > 0)
+                .sort((a, b) => b[0] - a[0])
+                .slice(0, MAX_LEVELS);
+        }
+
+        function sortedAsks() {
+            return [...asks.entries()]
+                .filter(([p, s]) => s > 0)
+                .sort((a, b) => a[0] - b[0])
+                .slice(0, MAX_LEVELS);
+        }
+
+        function computeOBI() {
+            const bidDepth = [...bids.values()].reduce((a, b) => a + b, 0);
+            const askDepth = [...asks.values()].reduce((a, b) => a + b, 0);
+            const total = bidDepth + askDepth;
+            return total > 0 ? (bidDepth - askDepth) / total : 0;
+        }
+
+        function renderTable() {
+            const bidRows = sortedBids();
+            const askRows = sortedAsks();
+
+            // Render bids
+            els.bidsBody.innerHTML = bidRows.map(([price, size]) => `
+                <tr class="bid-row">
+                    <td class="price-col">${price.toFixed(2)}</td>
+                    <td class="size-col">${size.toFixed(4)}</td>
+                    <td class="total-col">${(price * size).toFixed(2)}</td>
+                </tr>
+            `).join('');
+
+            // Render asks
+            els.asksBody.innerHTML = askRows.map(([price, size]) => `
+                <tr class="ask-row">
+                    <td class="price-col">${price.toFixed(2)}</td>
+                    <td class="size-col">${size.toFixed(4)}</td>
+                    <td class="total-col">${(price * size).toFixed(2)}</td>
+                </tr>
+            `).join('');
+        }
+
+        function updateMetrics() {
+            const bidRows = sortedBids();
+            const askRows = sortedAsks();
+            const bestBid = bidRows.length > 0 ? bidRows[0][0] : null;
+            const bestAsk = askRows.length > 0 ? askRows[0][0] : null;
+
+            if (bestBid) els.metricBid.textContent = bestBid.toFixed(2);
+            if (bestAsk) els.metricAsk.textContent = bestAsk.toFixed(2);
+
+            if (bestBid && bestAsk) {
+                const spread = bestAsk - bestBid;
+                const mid = (bestBid + bestAsk) / 2;
+                const spreadBps = (spread / mid) * 10000;
+                const obi = computeOBI();
+
+                els.metricSpread.textContent = spreadBps.toFixed(2);
+                els.metricObi.textContent = obi.toFixed(3);
+
+                // OBI gauge color & position
+                const pct = 50 + (obi * 50);
+                els.obiFill.style.width = `${pct}%`;
+                if (obi > 0.2) {
+                    els.metricObi.className = 'metric-value positive';
+                    els.obiFill.style.background = 'linear-gradient(90deg, var(--warn), var(--buy))';
+                } else if (obi < -0.2) {
+                    els.metricObi.className = 'metric-value negative';
+                    els.obiFill.style.background = 'linear-gradient(90deg, var(--sell), var(--warn))';
+                } else {
+                    els.metricObi.className = 'metric-value neutral';
+                    els.obiFill.style.background = 'linear-gradient(90deg, var(--sell), var(--warn), var(--buy))';
+                }
+
+                // Chart updates
+                const now = Date.now();
+                priceHistory.push({ t: now, v: mid });
+                obiHistory.push({ t: now, v: obi });
+                spreadHistory.push({ t: now, v: spreadBps });
+
+                if (priceHistory.length > MAX_POINTS) priceHistory.shift();
+                if (obiHistory.length > MAX_POINTS) obiHistory.shift();
+
+                chartPrice.data.datasets[0].data = priceHistory.map(p => ({ x: p.t, y: p.v }));
+                chartPrice.update('none');
+
+                chartObi.data.datasets[0].data = obiHistory.map(o => ({ x: o.t, y: o.v }));
+                chartObi.update('none');
+            }
+        }
+
+        function addTrade(price, size, side, timestamp) {
+            trades.unshift({ price, size, side, time: timestamp });
+            if (trades.length > 100) trades.pop();
+
+            const item = document.createElement('li');
+            item.className = `trade-item ${side}`;
+            const timeStr = new Date(timestamp).toLocaleTimeString('en-US', { hour12: false, second: '2-digit' });
+            item.innerHTML = `
+                <span class="trade-time">${timeStr}</span>
+                <span style="margin:0 12px;">${size.toFixed(4)}</span>
+                <span class="trade-size">${price.toFixed(2)}</span>
+                <span style="color:var(--muted); font-size:0.7rem;">${side.toUpperCase()}</span>
+            `;
+            els.tradeFeed.prepend(item);
+            if (els.tradeFeed.children.length > 60) els.tradeFeed.lastChild.remove();
+
+            els.tradeCount.textContent = `${trades.length} trades`;
+        }
+
+        // WebSocket
+        function connect() {
+            if (ws) ws.close();
+            log(`Connecting to ${WS_URL}`, 'warn');
+            ws = new WebSocket(WS_URL);
+
+            ws.onopen = () => {
+                setStatus(true);
+                clearTimeout(reconnectTimeout);
+            };
+
+            ws.onmessage = (event) => {
+                try {
+                    const msg = JSON.parse(event.data);
+
+                    if (msg.e === 'depthUpdate') {
+                        // Binance depth delta
+                        for (const [p, s] of msg.b) {
+                            const price = parseFloat(p);
+                            const size = parseFloat(s);
+                            if (size === 0) bids.delete(price);
+                            else bids.set(price, size);
+                        }
+                        for (const [p, s] of msg.a) {
+                            const price = parseFloat(p);
+                            const size = parseFloat(s);
+                            if (size === 0) asks.delete(price);
+                            else asks.set(price, size);
+                        }
+                        renderTable();
+                        updateMetrics();
+                    } else if (msg.e === 'aggTrade') {
+                        addTrade(parseFloat(msg.p), parseFloat(msg.q), msg.m ? 'sell' : 'buy', msg.T);
+                    }
+                } catch (e) {
+                    console.error('Parse error', e);
+                }
+            };
+
+            ws.onerror = () => {
+                setStatus(false);
+                log('WebSocket error', 'err');
+            };
+
+            ws.onclose = () => {
+                setStatus(false);
+                log('WebSocket closed, reconnecting&hellip;', 'warn');
+                reconnectTimeout = setTimeout(connect, 1500);
+            };
+        }
+
+        // Init
+        initCharts();
+        connect();
+
+        // Auto-reconnect on visibility change
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden && !isConnected) connect();
+        });
+    </script>
+</body>
+</html>
