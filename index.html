@@ -542,7 +542,6 @@ function switchToLive() {
   bids.clear(); asks.clear(); trades = []; lastTickTime = null;
   log('Manual override — live reconnect', 'warn');
   setMode('connecting', false);
-  if (!simulatorInterval) simulatorInterval = setInterval(simulateMarketTick, 150);
   connect();
 }
 // ============ Instant Initial State (Zero Blank Screen) ============
@@ -582,7 +581,6 @@ document.addEventListener('DOMContentLoaded', () => {
       log(`Switched to ${SYMBOL}`, 'warn');
       if (replayInterval) { clearInterval(replayInterval); replayInterval = null; }
       isReplay = false;
-      if (!simulatorInterval) simulatorInterval = setInterval(simulateMarketTick, 150);
       connect();
     });
   }
