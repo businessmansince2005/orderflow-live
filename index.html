@@ -444,7 +444,7 @@ function simulateMarketTick() {
 function connect() {
   if (isManualOverride && currentMode === 'replay') return;
   if (ws) { try { ws.close(); } catch (e) {} ws = null; }
-  log('Connecting Tier 1: Binance Vision', 'warn');
+  log('Connecting Tier 1: Binance Vision (' + SYMBOL + ')', 'warn');
   feedStartTime = Date.now();
   const t1 = setTimeout(() => {
     if (!lastTickTime && currentMode !== 'replay' && !isManualOverride) {
@@ -453,6 +453,7 @@ function connect() {
     }
   }, PRIMARY_TIMEOUT);
   ws = new WebSocket(wsBinanceUrl(SYMBOL));
+  const currentWs = ws;
   ws.onopen = () => { log('Binance Vision connected', 'ok'); };
   ws.onmessage = (event) => {
     try {
@@ -460,9 +461,9 @@ function connect() {
       msg = msg.data ? msg.data : msg;
       lastTickTime = Date.now();
       clearTimeout(t1);
-      if (simulatorInterval) { clearInterval(simulatorInterval); simulatorInterval = null; log('Simulator cancelled — live feed active', 'ok'); }
       if (currentMode !== 'live') setMode('live', true);
       if (msg.e === 'depthUpdate') {
+        if (simulatorInterval) { clearInterval(simulatorInterval); simulatorInterval = null; log('Simulator cancelled — live feed active', 'ok'); }
         for (const [p, s] of msg.b) applyDelta('bid', parseFloat(p), parseFloat(s));
         for (const [p, s] of msg.a) applyDelta('ask', parseFloat(p), parseFloat(s));
         renderTable(); updateMetrics();
@@ -471,8 +472,8 @@ function connect() {
       }
     } catch (e) { console.error('Parse error', e); }
   };
-  ws.onerror = () => { log('Binance error', 'err'); if (!lastTickTime && currentMode !== 'replay' && !isManualOverride) { clearTimeout(t1); trySecondary(); } };
-  ws.onclose = () => { if (!lastTickTime && currentMode !== 'replay' && !isManualOverride) { log('Binance closed', 'warn'); clearTimeout(t1); trySecondary(); } };
+  ws.onerror = () => { log('Binance error', 'err'); if (ws === currentWs && !lastTickTime && currentMode !== 'replay' && !isManualOverride) { clearTimeout(t1); trySecondary(); } };
+  ws.onclose = () => { if (ws === currentWs && !lastTickTime && currentMode !== 'replay' && !isManualOverride) { log('Binance closed', 'warn'); clearTimeout(t1); trySecondary(); } };
 }
 function trySecondary() {
   log('Trying Tier 2: Kraken + Coinbase', 'warn');
@@ -484,6 +485,7 @@ function trySecondary() {
   }, SECONDARY_TIMEOUT);
   try {
     ws = new WebSocket(WS_KRAKEN);
+    const currentWs2 = ws;
     ws.onopen = () => {
       ws.send(JSON.stringify({ method: 'subscribe', params: { channel: 'book', symbol: 'BTC/USD', depth: 10 }, reqid: 'book1' }));
       ws.send(JSON.stringify({ method: 'subscribe', params: { channel: 'trade', symbol: 'BTC/USD' }, reqid: 'trade1' }));
@@ -506,9 +508,9 @@ function trySecondary() {
         }
       } catch (e) { console.error('Kraken parse error', e); }
     };
-    ws.onerror = () => { if (!lastTickTime && currentMode !== 'replay' && !isManualOverride) { clearTimeout(t2); switchToReplay(); } };
-    ws.onclose = () => { if (!lastTickTime && currentMode !== 'replay' && !isManualOverride) { clearTimeout(t2); switchToReplay(); } };
-  } catch (e) { clearTimeout(t2); switchToReplay(); }
+    ws.onerror = () => { if (ws === currentWs2 && !lastTickTime && currentMode !== 'replay' && !isManualOverride) { clearTimeout(t2); switchToReplay(); } };
+    ws.onclose = () => { if (ws === currentWs2 && !lastTickTime && currentMode !== 'replay' && !isManualOverride) { clearTimeout(t2); switchToReplay(); } };
+  } catch(e) { clearTimeout(t2); switchToReplay(); }
 }
 function switchToReplay() {
   if (isManualOverride && currentMode === 'live') return;
@@ -541,6 +543,7 @@ function switchToLive() {
   bids.clear(); asks.clear(); trades = []; lastTickTime = null;
   log('Manual override — live reconnect', 'warn');
   setMode('connecting', false);
+  if (!simulatorInterval) simulatorInterval = setInterval(simulateMarketTick, 150);
   connect();
 }
 // ============ Instant Initial State (Zero Blank Screen) ============
@@ -580,6 +583,7 @@ document.addEventListener('DOMContentLoaded', () => {
       log(`Switched to ${SYMBOL}`, 'warn');
       if (replayInterval) { clearInterval(replayInterval); replayInterval = null; }
       isReplay = false;
+      if (!simulatorInterval) simulatorInterval = setInterval(simulateMarketTick, 150);
       connect();
     });
   }
