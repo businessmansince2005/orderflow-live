@@ -188,6 +188,13 @@ let fallbackTimer = null;
 let replayInterval = null;
 let simulatorInterval = null;
 let feedStartTime = null;
+const SYMBOL_BASE_PRICES = {
+  BTCUSDT: 68000,
+  ETHUSDT: 2600,
+  SOLUSDT: 145,
+  ADAUSDT: 0.45,
+  DOGEUSDT: 0.16
+};
 let bids = new Map();
 let asks = new Map();
 let trades = [];
@@ -423,13 +430,13 @@ const PRIMARY_TIMEOUT = 2000;
 const SECONDARY_TIMEOUT = 500;
 const TOTAL_FALLBACK = 2500;
 function wsBinanceUrl(symbol) {
-  return `wss://stream.binance.us:9443/ws/${symbol.toLowerCase()}@depth20@100ms`;
+  return `wss://data-stream.binance.vision/stream?streams=${symbol.toLowerCase()}@depth20@100ms/${symbol.toLowerCase()}@aggTrade`;
 }
 // ============ Deterministic Market Simulator (150ms) ============
 function simulateMarketTick() {
   let seed = 424242;
   function rand() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
-  let midPrice = 50000 + (rand() - 0.5) * 2000;
+  let midPrice = (SYMBOL_BASE_PRICES[SYMBOL] || 50000) + (rand() - 0.5) * 200;
   bids.clear(); asks.clear();
   for (let i = 1; i <= 20; i++) {
     bids.set(midPrice - i * 10 - rand() * 5, 0.1 + rand() * 10);
@@ -444,7 +451,7 @@ function simulateMarketTick() {
 function connect() {
   if (isManualOverride && currentMode === 'replay') return;
   if (ws) { try { ws.close(); } catch (e) {} ws = null; }
-  log('Connecting Tier 1: Binance US (' + SYMBOL + ')', 'warn');
+  log('Connecting Tier 1: Binance Vision (' + SYMBOL + ')', 'warn');
   feedStartTime = Date.now();
   const t1 = setTimeout(() => {
     if (!lastTickTime && currentMode !== 'replay' && !isManualOverride) {
@@ -454,21 +461,24 @@ function connect() {
   }, PRIMARY_TIMEOUT);
   ws = new WebSocket(wsBinanceUrl(SYMBOL));
   const currentWs = ws;
-  ws.onopen = () => { log('Binance US connected', 'ok'); };
+  ws.onopen = () => { log('Binance Vision connected', 'ok'); };
   ws.onmessage = (event) => {
     try {
       const msg = JSON.parse(event.data);
-      // Binance US depth stream: { lastUpdateId, bids: [[price, qty], ...], asks: [[...], ...] }
-      // Combined stream wrapper: { stream: '...', data: { e: 'depthUpdate', ...} }
-      const depth = msg.data && msg.data.e === 'depthUpdate' ? msg.data : (msg.lastUpdateId ? msg : null);
-      if (!depth) return;
+      // Binance Vision combined stream: { stream: '...', data: {...} }
+      const d = msg.data ? msg.data : msg;
+      if (!d.e) return;
       lastTickTime = Date.now();
       clearTimeout(t1);
       if (currentMode !== 'live') setMode('live', true);
       if (simulatorInterval) { clearInterval(simulatorInterval); simulatorInterval = null; log('Simulator cancelled — live feed active', 'ok'); }
-      for (const [p, s] of depth.bids) applyDelta('bid', parseFloat(p), parseFloat(s));
-      for (const [p, s] of depth.asks) applyDelta('ask', parseFloat(p), parseFloat(s));
-      renderTable(); updateMetrics();
+      if (d.e === 'depthUpdate') {
+        for (const [p, s] of d.b) applyDelta('bid', parseFloat(p), parseFloat(s));
+        for (const [p, s] of d.a) applyDelta('ask', parseFloat(p), parseFloat(s));
+        renderTable(); updateMetrics();
+      } else if (d.e === 'aggTrade') {
+        addTradeUI(parseFloat(d.p), parseFloat(d.q), d.m ? 'sell' : 'buy', d.T);
+      }
     } catch (e) { console.error('Parse error', e); }
   };
   ws.onerror = () => { log('Binance error', 'err'); if (ws === currentWs && !lastTickTime && currentMode !== 'replay' && !isManualOverride) { clearTimeout(t1); trySecondary(); } };
@@ -516,7 +526,7 @@ function switchToReplay() {
   isManualOverride = false; setMode('replay', true);
   log('Replay mode: deterministic L2 + trade tape', 'replay');
   if (ws) { try { ws.close(); } catch (e) {} ws = null; }
-  let seed = 12345, midPrice = 50000;
+  let seed = 12345, midPrice = (SYMBOL_BASE_PRICES[SYMBOL] || 50000);
   function rand() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
   bids.clear(); asks.clear();
   for (let i = 1; i <= 20; i++) {
@@ -546,7 +556,7 @@ function switchToLive() {
 }
 // ============ Instant Initial State (Zero Blank Screen) ============
 function seedInitialOrderBook() {
-  let seed = 12345, midPrice = 50000;
+  let seed = 12345, midPrice = (SYMBOL_BASE_PRICES[SYMBOL] || 50000);
   function rand() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
   bids.clear(); asks.clear();
   for (let i = 1; i <= 20; i++) {
@@ -559,6 +569,7 @@ function seedInitialOrderBook() {
 // ============ Init ============
 document.addEventListener('DOMContentLoaded', () => {
   captureEls();
+  setMode('connecting', false);
   initCharts();
   seedInitialOrderBook();
   simulatorInterval = setInterval(simulateMarketTick, 150);
@@ -581,6 +592,7 @@ document.addEventListener('DOMContentLoaded', () => {
       log(`Switched to ${SYMBOL}`, 'warn');
       if (replayInterval) { clearInterval(replayInterval); replayInterval = null; }
       isReplay = false;
+      seedInitialOrderBook();
       connect();
     });
   }
