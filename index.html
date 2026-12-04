@@ -89,6 +89,7 @@ details[open] .methodology-summary::after { content: '▲'; }
 <div class="header-right">
 <a href="https://github.com/businessmansince2005/orderflow-live" class="repo-link" target="_blank" rel="noopener noreferrer">&#128279; GitHub</a>
 <div class="status"><span class="status-dot" id="statusDot"></span><span id="statusText">Initializing&hellip;</span></div>
+<div id="errorBanner" style="display:none; color:#ff6b6b; background:#2a1a1a; border:1px solid #ff6b6b; padding:4px 8px; font-size:0.7rem; border-radius:4px; margin-left:10px; white-space:nowrap;"></div>
 <span class="mode-badge live" id="modeBadge">[LIVE: BINANCE]</span>
 <div class="symbol-selector"><label for="symbolSelect">Symbol:</label><select id="symbolSelect"><option value="BTCUSDT">BTCUSDT</option><option value="ETHUSDT">ETHUSDT</option><option value="SOLUSDT">SOLUSDT</option><option value="ADAUSDT">ADAUSDT</option><option value="DOGEUSDT">DOGEUSDT</option></select></div>
 <button class="toggle-manual" id="toggleManual">Switch to Replay</button>
@@ -162,6 +163,18 @@ const setText = (id, val) => { const el = $(id); if (el) el.textContent = val; }
 const setClass = (id, cls) => { const el = $(id); if (el) el.className = cls; };
 const setInnerHTML = (id, html) => { const el = $(id); if (el) el.innerHTML = html; };
 
+// ============ Global error handler (no silent failures) ============
+window.onerror = (msg, src, line) => {
+  const statusText = $('statusText');
+  if (statusText) statusText.textContent = 'JS Error: ' + msg + ' (L' + line + ')';
+  const badge = $('modeBadge');
+  if (badge) badge.textContent = '[JS ERROR]';
+  const banner = $('errorBanner');
+  if (banner) { banner.style.display = 'inline-block'; banner.textContent = 'JS Error: ' + msg + ' (L' + line + ')'; }
+  console.error('UNCAUGHT JS ERROR:', msg, 'at', src, 'line', line);
+  return true;
+};
+
 // ============ State ============
 let SYMBOL = 'BTCUSDT';
 let ws = null;
@@ -224,6 +237,7 @@ let chartPrice, chartObi, chartVpin;
 
 // ============ Charts ============
 function initCharts() {
+  if (typeof Chart === 'undefined') { console.warn('Chart.js not loaded — charts disabled'); return; }
   chartPrice = new Chart($('chartPrice'), { type: 'line', data: { labels: [], datasets: [{ label: 'Mid Price', data: [], borderColor: '#00d4aa', borderWidth: 2, pointRadius: 0 }] }, options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: false } }, scales: { x: { display: false }, y: { grid: { color: '#1a1a22' }, ticks: { color: '#8b8b93' } } } } });
   chartObi = new Chart($('chartObi'), { type: 'line', data: { labels: [], datasets: [ { label: 'L1 OBI', data: [], borderColor: '#ffb300', borderWidth: 2, pointRadius: 0 }, { label: 'L5 OBI', data: [], borderColor: '#00d4aa', borderWidth: 2, pointRadius: 0 }, { label: 'L20 OBI', data: [], borderColor: '#8b8b93', borderWidth: 2, pointRadius: 0 } ] }, options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: true, position: 'bottom', labels: { color: '#8b8b93', font: { size: 10 } } } }, scales: { x: { display: false }, y: { min: -1, max: 1, grid: { color: '#1a1a22' }, ticks: { color: '#8b8b93' } } } } });
   chartVpin = new Chart($('chartVpin'), { type: 'line', data: { labels: [], datasets: [ { label: 'VPIN', data: [], borderColor: '#ff6b6b', borderWidth: 2, pointRadius: 0 }, { label: 'Micro Edge', data: [], borderColor: '#00d4aa', borderWidth: 2, pointRadius: 0 } ] }, options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: true, position: 'bottom', labels: { color: '#8b8b93', font: { size: 10 } } } }, scales: { x: { display: false }, y: { grid: { color: '#1a1a22' }, ticks: { color: '#8b8b93' } } } } });
@@ -393,21 +407,15 @@ function updateMetrics() {
     if (obiL1History.length > MAX_POINTS) obiL1History.shift();
     if (obiL5History.length > MAX_POINTS) obiL5History.shift();
     if (obiL20History.length > MAX_POINTS) obiL20History.shift();
-    chartPrice.data.datasets[0].data = priceHistory.map(p => ({ x: p.t, y: p.v }));
-    chartPrice.update('none');
-    chartObi.data.datasets[0].data = obiL1History.map(o => ({ x: o.t, y: o.v }));
-    chartObi.data.datasets[1].data = obiL5History.map(o => ({ x: o.t, y: o.v }));
-    chartObi.data.datasets[2].data = obiL20History.map(o => ({ x: o.t, y: o.v }));
-    chartObi.update('none');
+    if (chartPrice) { chartPrice.data.datasets[0].data = priceHistory.map(p => ({ x: p.t, y: p.v })); chartPrice.update('none'); }
+    if (chartObi) { chartObi.data.datasets[0].data = obiL1History.map(o => ({ x: o.t, y: o.v })); chartObi.data.datasets[1].data = obiL5History.map(o => ({ x: o.t, y: o.v })); chartObi.data.datasets[2].data = obiL20History.map(o => ({ x: o.t, y: o.v })); chartObi.update('none'); }
     const vpinNow = computeVPIN();
     const mpNow = computeMicroPrice();
     if (vpinNow !== null) vpinHistory.push({ t: now, v: vpinNow });
     if (mpNow.edgeBps !== null) microEdgeHistory.push({ t: now, v: mpNow.edgeBps });
     if (vpinHistory.length > MAX_POINTS) vpinHistory.shift();
     if (microEdgeHistory.length > MAX_POINTS) microEdgeHistory.shift();
-    chartVpin.data.datasets[0].data = vpinHistory.map(v => ({ x: v.t, y: v.v }));
-    chartVpin.data.datasets[1].data = microEdgeHistory.map(m => ({ x: m.t, y: m.v }));
-    chartVpin.update('none');
+    if (chartVpin) { chartVpin.data.datasets[0].data = vpinHistory.map(v => ({ x: v.t, y: v.v })); chartVpin.data.datasets[1].data = microEdgeHistory.map(m => ({ x: m.t, y: m.v })); chartVpin.update('none'); }
   }
 }
 const WS_BINANCE = `wss://data-stream.binance.vision/stream?streams=${SYMBOL.toLowerCase()}@depth20@100ms/${SYMBOL.toLowerCase()}@aggTrade`;
@@ -564,9 +572,9 @@ document.addEventListener('DOMContentLoaded', () => {
       setText('metricObiL1', '--'); setText('metricObiL5', '--'); setText('metricObiL20', '--');
       setText('metricMicroEdge', '--'); setText('metricVpin', '--'); setText('metricNetFlow', '--'); setText('metricLatency', '--');
       setText('tradeCount', '0 trades');
-      chartPrice.data.datasets[0].data = Array(MAX_POINTS).fill(null); chartPrice.update();
-      chartObi.data.datasets[0].data = Array(MAX_POINTS).fill(null); chartObi.data.datasets[1].data = Array(MAX_POINTS).fill(null); chartObi.data.datasets[2].data = Array(MAX_POINTS).fill(null); chartObi.update();
-      chartVpin.data.datasets[0].data = Array(MAX_POINTS).fill(null); chartVpin.data.datasets[1].data = Array(MAX_POINTS).fill(null); chartVpin.update();
+      if (chartPrice) { chartPrice.data.datasets[0].data = Array(MAX_POINTS).fill(null); chartPrice.update(); }
+      if (chartObi) { chartObi.data.datasets[0].data = Array(MAX_POINTS).fill(null); chartObi.data.datasets[1].data = Array(MAX_POINTS).fill(null); chartObi.data.datasets[2].data = Array(MAX_POINTS).fill(null); chartObi.update(); }
+      if (chartVpin) { chartVpin.data.datasets[0].data = Array(MAX_POINTS).fill(null); chartVpin.data.datasets[1].data = Array(MAX_POINTS).fill(null); chartVpin.update(); }
       log(`Switched to ${SYMBOL}`, 'warn');
       if (replayInterval) { clearInterval(replayInterval); replayInterval = null; }
       isReplay = false;
