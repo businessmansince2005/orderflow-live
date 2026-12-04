@@ -1,7 +1,8 @@
 """Real-time order book engine.
 
 Reconstructs L2 order books from exchange WebSocket delta updates and computes
-microstructure signals: OBI, VPIN, spread, mid-price, trade intensity.
+microstructure signals: OBI, VPIN (volume-synchronized), spread, mid-price,
+trade-flow toxicity, and trade intensity.
 
 This is production-grade logic — not simulated data. It processes real
 exchange messages and maintains exact price levels.
@@ -35,6 +36,9 @@ class OrderBookSnapshot:
     mid_price: float | None
     spread_bps: float | None
     obi: float | None  # Order Book Imbalance [-1, 1]
+    vpin: float | None  # Volume-Synchronized Probability of Informed Trading [0, 1]
+    toxicity: float | None  # Trade-flow toxicity score [-1, 1]
+    trade_intensity: float  # trades per second
     bid_depth: float
     ask_depth: float
     bid_levels: int
@@ -50,6 +54,9 @@ class OrderBookSnapshot:
             "mid_price": self.mid_price,
             "spread_bps": self.spread_bps,
             "obi": self.obi,
+            "vpin": self.vpin,
+            "toxicity": self.toxicity,
+            "trade_intensity": self.trade_intensity,
             "bid_depth": self.bid_depth,
             "ask_depth": self.ask_depth,
             "bid_levels": self.bid_levels,
@@ -62,11 +69,14 @@ class OrderBook:
 
     Maintains bid and ask price levels using heaps for efficient
     best-bid/best-ask retrieval. Processes delta updates from exchanges.
+    Computes VPIN via volume-synchronized buckets and trade-flow toxicity.
     """
 
-    def __init__(self, symbol: str, max_levels: int = 50) -> None:
+    def __init__(self, symbol: str, max_levels: int = 50, vpin_volume_bucket: float = 10.0) -> None:
         self.symbol = symbol
         self.max_levels = max_levels
+        self.vpin_volume_bucket = vpin_volume_bucket  # volume threshold per VPIN bucket
+
         # Bids: max-heap (store negative price), keyed by price
         self._bids: dict[float, float] = {}  # price -> size
         self._bid_heap: list[float] = []  # negative prices for max-heap
@@ -74,7 +84,21 @@ class OrderBook:
         self._asks: dict[float, float] = {}
         self._ask_heap: list[float] = []
         self.last_update_id: int | None = None
-        self._trade_buffer: deque[dict[str, Any]] = deque(maxlen=1000)
+
+        # Trade buffer: list of {timestamp, price, size, side}
+        self._trades: deque[dict[str, Any]] = deque(maxlen=5000)
+
+        # VPIN state: volume-synchronized buckets
+        self._vpin_buckets: list[dict[str, float]] = []  # completed buckets
+        self._current_bucket_buy_vol = 0.0
+        self._current_bucket_sell_vol = 0.0
+        self._current_bucket_volume = 0.0
+
+        # Trade-flow toxicity tracking
+        self._aggressive_buy_vol = 0.0
+        self._aggressive_sell_vol = 0.0
+        self._last_trade_time: float | None = None
+        self._trade_count_last_60s = 0
 
     # ------------------------------------------------------------------ bids
 
@@ -146,6 +170,137 @@ class OrderBook:
     def ask_levels(self) -> int:
         return sum(1 for s in self._asks.values() if s > 0)
 
+    # ------------------------------------------------------------------ trades & VPIN
+
+    def add_trade(self, price: float, size: float, side: str) -> None:
+        """Record a trade for VPIN / trade-flow / toxicity analysis.
+
+        VPIN uses volume-synchronized buckets: a bucket closes when cumulative
+        volume reaches vpin_volume_bucket, then we compute buy/sell imbalance
+        within that bucket.
+        """
+
+        now = time.time()
+        self._trades.append(
+            {
+                "timestamp": now,
+                "price": price,
+                "size": size,
+                "side": side,
+            }
+        )
+
+        # Track aggressive flow for toxicity
+        # Binance: m=true means buyer is maker (aggressive seller), m=false means aggressive buyer
+        if side == "buy":
+            self._aggressive_buy_vol += size
+        else:
+            self._aggressive_sell_vol += size
+
+        self._last_trade_time = now
+        self._trade_count_last_60s += 1
+
+        # Volume-synchronized VPIN bucket accumulation
+        self._current_bucket_volume += size
+        if side == "buy":
+            self._current_bucket_buy_vol += size
+        else:
+            self._current_bucket_sell_vol += size
+
+        if self._current_bucket_volume >= self.vpin_volume_bucket:
+            total_vol = self._current_bucket_buy_vol + self._current_bucket_sell_vol
+            imbalance = (
+                abs(self._current_bucket_buy_vol - self._current_bucket_sell_vol)
+                / total_vol
+                if total_vol > 0
+                else 0.0
+            )
+            self._vpin_buckets.append(
+                {
+                    "imbalance": imbalance,
+                    "buy_vol": self._current_bucket_buy_vol,
+                    "sell_vol": self._current_bucket_sell_vol,
+                    "total_vol": total_vol,
+                    "timestamp": now,
+                }
+            )
+            # Keep only last 50 buckets
+            if len(self._vpin_buckets) > 50:
+                self._vpin_buckets.pop(0)
+            # Reset bucket
+            self._current_bucket_buy_vol = 0.0
+            self._current_bucket_sell_vol = 0.0
+            self._current_bucket_volume = 0.0
+
+    def compute_vpin(self, num_buckets: int = 10) -> float | None:
+        """Volume-Synchronized Probability of Informed Trading.
+
+        Computes the mean buy/sell imbalance across the last N completed
+        volume-synchronized buckets. Returns a value in [0, 1] where higher
+        = more informed trading / toxicity.
+        """
+
+        if len(self._vpin_buckets) < num_buckets:
+            # Also check current partial bucket
+            if len(self._vpin_buckets) == 0 and self._current_bucket_volume > 0:
+                total_vol = (
+                    self._current_bucket_buy_vol + self._current_bucket_sell_vol
+                )
+                if total_vol > 0:
+                    return round(
+                        abs(self._current_bucket_buy_vol - self._current_bucket_sell_vol)
+                        / total_vol,
+                        4,
+                    )
+            return None
+
+        recent = self._vpin_buckets[-num_buckets:]
+        mean_imbalance = sum(b["imbalance"] for b in recent) / len(recent)
+        return round(mean_imbalance, 4)
+
+    def compute_toxicity(self, window_s: float = 60.0) -> float | None:
+        """Trade-flow toxicity score.
+
+        Measures the imbalance between aggressive buy and sell volume over
+        the trailing window. Returns [-1, 1]: positive = aggressive buying
+        pressure, negative = aggressive selling pressure.
+        """
+
+        now = time.time()
+        # Filter trades within window
+        recent_trades = [
+            t
+            for t in self._trades
+            if now - t["timestamp"] <= window_s
+        ]
+
+        if not recent_trades:
+            return None
+
+        buy_vol = sum(t["size"] for t in recent_trades if t["side"] == "buy")
+        sell_vol = sum(t["size"] for t in recent_trades if t["side"] == "sell")
+        total_vol = buy_vol + sell_vol
+
+        if total_vol == 0:
+            return 0.0
+
+        return round((buy_vol - sell_vol) / total_vol, 4)
+
+    def compute_trade_intensity(self, window_s: float = 60.0) -> float:
+        """Trades per second over the trailing window."""
+
+        now = time.time()
+        recent = [
+            t
+            for t in self._trades
+            if now - t["timestamp"] <= window_s
+        ]
+        if window_s <= 0:
+            return 0.0
+        return round(len(recent) / window_s, 2)
+
+    # ------------------------------------------------------------------ snapshot
+
     def snapshot(self) -> OrderBookSnapshot:
         """Produce a microstructure snapshot with all computed signals."""
 
@@ -162,10 +317,13 @@ class OrderBook:
             mid = (bid + ask) / 2.0
             spread_bps = (spread / mid) * 10000.0
 
-            # Order Book Imbalance: (bid_depth - ask_depth) / (bid_depth + ask_depth)
             total_depth = self.bid_depth + self.ask_depth
             if total_depth > 0:
                 obi = (self.bid_depth - self.ask_depth) / total_depth
+
+        vpin = self.compute_vpin()
+        toxicity = self.compute_toxicity()
+        trade_intensity = self.compute_trade_intensity()
 
         return OrderBookSnapshot(
             symbol=self.symbol,
@@ -176,45 +334,14 @@ class OrderBook:
             mid_price=round(mid, 6) if mid is not None else None,
             spread_bps=round(spread_bps, 4) if spread_bps is not None else None,
             obi=round(obi, 4) if obi is not None else None,
+            vpin=vpin,
+            toxicity=toxicity,
+            trade_intensity=trade_intensity,
             bid_depth=round(self.bid_depth, 6),
             ask_depth=round(self.ask_depth, 6),
             bid_levels=self.bid_levels,
             ask_levels=self.ask_levels,
         )
-
-    def add_trade(self, price: float, size: float, side: str) -> None:
-        """Record a trade for VPIN / trade-flow analysis."""
-
-        self._trade_buffer.append(
-            {
-                "timestamp": time.time(),
-                "price": price,
-                "size": size,
-                "side": side,
-            }
-        )
-
-    def compute_vpin(self, bucket_size: int = 50) -> float | None:
-        """Volume-Synchronized Probability of Informed Trading.
-
-        Approximates VPIN by bucketing trades into volume-synchronized
-        buckets and measuring buy/sell imbalance within each bucket.
-        Returns a value in [0, 1] where higher = more toxicity.
-        """
-
-        if len(self._trade_buffer) < bucket_size:
-            return None
-
-        bucket = list(self._trade_buffer)[-bucket_size:]
-        buy_vol = sum(t["size"] for t in bucket if t["side"] == "buy")
-        sell_vol = sum(t["size"] for t in bucket if t["side"] == "sell")
-        total_vol = buy_vol + sell_vol
-
-        if total_vol == 0:
-            return 0.0
-
-        imbalance = abs(buy_vol - sell_vol) / total_vol
-        return round(imbalance, 4)
 
 
 class MicrostructureEngine:

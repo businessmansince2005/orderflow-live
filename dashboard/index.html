@@ -21,6 +21,7 @@
             --sell: #ff4444;
             --border: #2a2a33;
             --warn: #ffb300;
+            --toxicity: #ff6b6b;
         }
 
         body {
@@ -32,8 +33,8 @@
 
         .app {
             display: grid;
-            grid-template-columns: 340px 1fr 340px;
-            grid-template-rows: 70px 1fr 220px;
+            grid-template-columns: 320px 1fr 320px;
+            grid-template-rows: 70px 1fr 240px;
             height: 100vh;
             gap: 0;
         }
@@ -72,7 +73,7 @@
 
         .header-right {
             display: flex;
-            gap: 20px;
+            gap: 16px;
             align-items: center;
         }
 
@@ -93,14 +94,36 @@
 
         .status-dot.live { background: var(--buy); box-shadow: 0 0 8px var(--buy); }
 
-        .symbol-pill {
-            padding: 4px 10px;
-            border-radius: 6px;
+        .symbol-selector {
+            display: flex;
+            align-items: center;
+            gap: 8px;
             background: var(--panel-hover);
             border: 1px solid var(--border);
-            font-size: 0.8rem;
+            border-radius: 6px;
+            padding: 4px 10px;
+        }
+
+        .symbol-selector label {
+            font-size: 0.7rem;
             font-weight: 600;
-            color: var(--accent);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--muted);
+        }
+
+        .symbol-selector select {
+            background: transparent;
+            border: none;
+            color: var(--text);
+            font-size: 0.85rem;
+            font-weight: 600;
+            outline: none;
+            cursor: pointer;
+        }
+
+        .symbol-selector select option {
+            background: var(--panel);
         }
 
         /* Left Panel - Order Book */
@@ -167,7 +190,7 @@
 
         .metrics-row {
             display: grid;
-            grid-template-columns: repeat(4, 1fr);
+            grid-template-columns: repeat(5, 1fr);
             gap: 12px;
             padding: 16px 24px;
             background: var(--panel);
@@ -202,6 +225,7 @@
         .metric-value.positive { color: var(--buy); }
         .metric-value.negative { color: var(--sell); }
         .metric-value.neutral { color: var(--accent); }
+        .metric-value.toxic { color: var(--toxicity); }
 
         .metric-sub {
             font-size: 0.65rem;
@@ -209,11 +233,43 @@
             font-weight: 500;
         }
 
+        .obi-gauge {
+            width: 100%;
+            height: 6px;
+            background: var(--border);
+            border-radius: 3px;
+            margin-top: 6px;
+            overflow: hidden;
+        }
+
+        .obi-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--sell), var(--warn), var(--buy));
+            width: 50%;
+            transition: width 0.3s ease, background 0.3s ease;
+        }
+
+        .toxicity-bar {
+            width: 100%;
+            height: 6px;
+            background: var(--border);
+            border-radius: 3px;
+            margin-top: 6px;
+            overflow: hidden;
+        }
+
+        .toxicity-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--buy), var(--warn), var(--toxicity));
+            width: 50%;
+            transition: width 0.3s ease, background 0.3s ease;
+        }
+
         .charts-area {
             flex: 1;
             padding: 20px 24px;
             display: grid;
-            grid-template-columns: 1fr 1fr;
+            grid-template-columns: 1fr 1fr 1fr;
             gap: 16px;
             overflow: auto;
         }
@@ -293,29 +349,17 @@
         .log-entry.warn { color: var(--warn); }
         .log-entry.err { color: var(--sell); }
 
-        .obi-gauge {
-            width: 100%;
-            height: 6px;
-            background: var(--border);
-            border-radius: 3px;
-            margin-top: 6px;
-            overflow: hidden;
-        }
-
-        .obi-fill {
-            height: 100%;
-            background: linear-gradient(90deg, var(--sell), var(--warn), var(--buy));
-            width: 50%;
-            transition: width 0.3s ease, background 0.3s ease;
-        }
-
         /* Responsive */
+        @media (max-width: 1400px) {
+            .charts-area { grid-template-columns: 1fr 1fr; }
+        }
         @media (max-width: 1200px) {
-            .app { grid-template-columns: 1fr; grid-template-rows: 70px 200px 1fr 200px; }
+            .app { grid-template-columns: 1fr; grid-template-rows: 70px 200px 1fr 240px; }
             .center-panel { grid-column: 1; grid-row: 3; border-left: none; border-right: none; }
             .panel:nth-child(2) { grid-row: 2; border-right: none; border-bottom: 1px solid var(--border); }
             .panel:nth-child(3) { grid-row: 2; border-left: none; border-bottom: 1px solid var(--border); }
             .bottom-panel { grid-row: 4; }
+            .metrics-row { grid-template-columns: repeat(5, 1fr); }
         }
     </style>
 </head>
@@ -332,7 +376,16 @@
                     <span class="status-dot" id="statusDot"></span>
                     <span id="statusText">Connecting&hellip;</span>
                 </div>
-                <span class="symbol-pill" id="symbolPill">BTCUSDT</span>
+                <div class="symbol-selector">
+                    <label for="symbolSelect">Symbol:</label>
+                    <select id="symbolSelect">
+                        <option value="BTCUSDT">BTCUSDT</option>
+                        <option value="ETHUSDT">ETHUSDT</option>
+                        <option value="SOLUSDT">SOLUSDT</option>
+                        <option value="ADAUSDT">ADAUSDT</option>
+                        <option value="DOGEUSDT">DOGEUSDT</option>
+                    </select>
+                </div>
             </div>
         </div>
 
@@ -371,6 +424,11 @@
                     <div class="metric-sub">[-1, +1] buy pressure</div>
                     <div class="obi-gauge"><div class="obi-fill" id="obiFill"></div></div>
                 </div>
+                <div class="metric-card">
+                    <div class="metric-label">VPIN</div>
+                    <div class="metric-value neutral" id="metricVpin">--</div>
+                    <div class="metric-sub">[0, 1] informed trading</div>
+                </div>
             </div>
             <div class="charts-area">
                 <div class="chart-card">
@@ -378,8 +436,12 @@
                     <div class="chart-container"><canvas id="chartPrice"></canvas></div>
                 </div>
                 <div class="chart-card">
-                    <div class="chart-title">OBI / Spread</div>
+                    <div class="chart-title">OBI / VPIN</div>
                     <div class="chart-container"><canvas id="chartObi"></canvas></div>
+                </div>
+                <div class="chart-card">
+                    <div class="chart-title">Toxicity / Spread</div>
+                    <div class="chart-container"><canvas id="chartToxicity"></canvas></div>
                 </div>
             </div>
         </div>
@@ -401,6 +463,7 @@
                 <span style="font-size:0.7rem; font-weight:700; letter-spacing:1px; text-transform:uppercase; color:var(--muted);">Live Trade Feed</span>
                 <div style="flex:1;"></div>
                 <span id="tradeCount" style="font-size:0.7rem; color:var(--muted);">0 trades</span>
+                <span id="intensityLabel" style="font-size:0.7rem; color:var(--muted);">Intensity: -- /s</span>
             </div>
             <ul class="trade-feed" id="tradeFeed"></ul>
             <div class="log-entries" id="log"></div>
@@ -409,8 +472,8 @@
 
     <script>
         // Configuration
-        const SYMBOL = 'BTCUSDT';
-        const WS_URL = `wss://stream.binance.com:9443/ws/${SYMBOL.toLowerCase()}@depth@100ms/${SYMBOL.toLowerCase()}@aggTrade`;
+        let SYMBOL = 'BTCUSDT';
+        const WS_BASE = 'wss://stream.binance.com:9443/ws';
         const MAX_LEVELS = 15;
         const MAX_POINTS = 60;
 
@@ -420,10 +483,13 @@
         let trades = [];
         let priceHistory = [];
         let obiHistory = [];
+        let vpinHistory = [];
+        let toxicityHistory = [];
         let spreadHistory = [];
         let ws = null;
         let reconnectTimeout = null;
         let isConnected = false;
+        let wsUrl = `${WS_BASE}/${SYMBOL.toLowerCase()}@depth@100ms/${SYMBOL.toLowerCase()}@aggTrade`;
 
         // DOM
         const els = {
@@ -433,17 +499,19 @@
             metricAsk: document.getElementById('metricAsk'),
             metricSpread: document.getElementById('metricSpread'),
             metricObi: document.getElementById('metricObi'),
+            metricVpin: document.getElementById('metricVpin'),
             obiFill: document.getElementById('obiFill'),
             statusDot: document.getElementById('statusDot'),
             statusText: document.getElementById('statusText'),
-            symbolPill: document.getElementById('symbolPill'),
+            symbolSelect: document.getElementById('symbolSelect'),
             tradeFeed: document.getElementById('tradeFeed'),
             tradeCount: document.getElementById('tradeCount'),
+            intensityLabel: document.getElementById('intensityLabel'),
             log: document.getElementById('log'),
         };
 
         // Charts
-        let chartPrice, chartObi;
+        let chartPrice, chartObi, chartToxicity;
 
         function initCharts() {
             chartPrice = new Chart(document.getElementById('chartPrice'), {
@@ -486,16 +554,61 @@
                         pointRadius: 0,
                         tension: 0.4,
                         fill: true,
+                    }, {
+                        label: 'VPIN',
+                        data: Array(MAX_POINTS).fill(null),
+                        borderColor: '#ff6b6b',
+                        backgroundColor: 'rgba(255, 107, 107, 0.1)',
+                        borderWidth: 2,
+                        pointRadius: 0,
+                        tension: 0.4,
+                        fill: true,
                     }]
                 },
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
                     animation: false,
-                    plugins: { legend: { display: false } },
+                    plugins: { legend: { display: true, position: 'bottom', labels: { color: '#8b8b93', font: { size: 10 } } } },
                     scales: {
                         x: { display: false },
                         y: { min: -1, max: 1, grid: { color: '#1a1a22' }, ticks: { color: '#8b8b93', font: { size: 10 } } }
+                    }
+                }
+            });
+
+            chartToxicity = new Chart(document.getElementById('chartToxicity'), {
+                type: 'line',
+                data: {
+                    labels: Array(MAX_POINTS).fill(''),
+                    datasets: [{
+                        label: 'Toxicity',
+                        data: Array(MAX_POINTS).fill(null),
+                        borderColor: '#ff6b6b',
+                        backgroundColor: 'rgba(255, 107, 107, 0.1)',
+                        borderWidth: 2,
+                        pointRadius: 0,
+                        tension: 0.4,
+                        fill: true,
+                    }, {
+                        label: 'Spread (bps)',
+                        data: Array(MAX_POINTS).fill(null),
+                        borderColor: '#00d4aa',
+                        backgroundColor: 'rgba(0, 212, 170, 0.1)',
+                        borderWidth: 2,
+                        pointRadius: 0,
+                        tension: 0.4,
+                        fill: false,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: false,
+                    plugins: { legend: { display: true, position: 'bottom', labels: { color: '#8b8b93', font: { size: 10 } } } },
+                    scales: {
+                        x: { display: false },
+                        y: { grid: { color: '#1a1a22' }, ticks: { color: '#8b8b93', font: { size: 10 } } }
                     }
                 }
             });
@@ -516,7 +629,7 @@
             els.statusDot.className = `status-dot ${connected ? 'live' : ''}`;
             els.statusText.textContent = connected ? 'LIVE — Binance WebSocket' : 'Disconnected — reconnecting&hellip;';
             els.statusText.style.color = connected ? 'var(--buy)' : 'var(--sell)';
-            if (connected) log('WebSocket connected to Binance depth stream', 'ok');
+            if (connected) log(`WebSocket connected: ${SYMBOL}`, 'ok');
         }
 
         // Order book helpers
@@ -545,7 +658,6 @@
             const bidRows = sortedBids();
             const askRows = sortedAsks();
 
-            // Render bids
             els.bidsBody.innerHTML = bidRows.map(([price, size]) => `
                 <tr class="bid-row">
                     <td class="price-col">${price.toFixed(2)}</td>
@@ -554,7 +666,6 @@
                 </tr>
             `).join('');
 
-            // Render asks
             els.asksBody.innerHTML = askRows.map(([price, size]) => `
                 <tr class="ask-row">
                     <td class="price-col">${price.toFixed(2)}</td>
@@ -580,11 +691,11 @@
                 const obi = computeOBI();
 
                 els.metricSpread.textContent = spreadBps.toFixed(2);
-                els.metricObi.textContent = obi.toFixed(3);
 
-                // OBI gauge color & position
-                const pct = 50 + (obi * 50);
-                els.obiFill.style.width = `${pct}%`;
+                // OBI
+                els.metricObi.textContent = obi.toFixed(3);
+                const obiPct = 50 + (obi * 50);
+                els.obiFill.style.width = `${obiPct}%`;
                 if (obi > 0.2) {
                     els.metricObi.className = 'metric-value positive';
                     els.obiFill.style.background = 'linear-gradient(90deg, var(--warn), var(--buy))';
@@ -604,12 +715,16 @@
 
                 if (priceHistory.length > MAX_POINTS) priceHistory.shift();
                 if (obiHistory.length > MAX_POINTS) obiHistory.shift();
+                if (spreadHistory.length > MAX_POINTS) spreadHistory.shift();
 
                 chartPrice.data.datasets[0].data = priceHistory.map(p => ({ x: p.t, y: p.v }));
                 chartPrice.update('none');
 
                 chartObi.data.datasets[0].data = obiHistory.map(o => ({ x: o.t, y: o.v }));
                 chartObi.update('none');
+
+                chartToxicity.data.datasets[1].data = spreadHistory.map(s => ({ x: s.t, y: s.v }));
+                chartToxicity.update('none');
             }
         }
 
@@ -630,13 +745,51 @@
             if (els.tradeFeed.children.length > 60) els.tradeFeed.lastChild.remove();
 
             els.tradeCount.textContent = `${trades.length} trades`;
+
+            // Compute trade intensity (trades per second over last 60s)
+            const nowMs = Date.now();
+            const recent = trades.filter(t => nowMs - t.time <= 60000);
+            const intensity = (recent.length / 60).toFixed(1);
+            els.intensityLabel.textContent = `Intensity: ${intensity} /s`;
+
+            // Compute VPIN and toxicity from trade flow
+            const buyVol = trades.filter(t => t.side === 'buy').reduce((a, b) => a + b.size, 0);
+            const sellVol = trades.filter(t => t.side === 'sell').reduce((a, b) => a + b.size, 0);
+            const totalVol = buyVol + sellVol;
+
+            if (totalVol > 0) {
+                const vpin = Math.abs(buyVol - sellVol) / totalVol;
+                const toxicity = (buyVol - sellVol) / totalVol;
+
+                els.metricVpin.textContent = vpin.toFixed(3);
+
+                if (vpin > 0.6) {
+                    els.metricVpin.className = 'metric-value toxic';
+                } else if (vpin > 0.3) {
+                    els.metricVpin.className = 'metric-value neutral';
+                } else {
+                    els.metricVpin.className = 'metric-value neutral';
+                }
+
+                vpinHistory.push({ t: now, v: vpin });
+                toxicityHistory.push({ t: now, v: toxicity });
+
+                if (vpinHistory.length > MAX_POINTS) vpinHistory.shift();
+                if (toxicityHistory.length > MAX_POINTS) toxicityHistory.shift();
+
+                chartObi.data.datasets[1].data = vpinHistory.map(v => ({ x: v.t, y: v.v }));
+                chartObi.update('none');
+
+                chartToxicity.data.datasets[0].data = toxicityHistory.map(t => ({ x: t.t, y: t.v }));
+                chartToxicity.update('none');
+            }
         }
 
         // WebSocket
         function connect() {
             if (ws) ws.close();
-            log(`Connecting to ${WS_URL}`, 'warn');
-            ws = new WebSocket(WS_URL);
+            log(`Connecting to ${wsUrl}`, 'warn');
+            ws = new WebSocket(wsUrl);
 
             ws.onopen = () => {
                 setStatus(true);
@@ -682,6 +835,39 @@
                 reconnectTimeout = setTimeout(connect, 1500);
             };
         }
+
+        // Symbol change handler
+        els.symbolSelect.addEventListener('change', (e) => {
+            SYMBOL = e.target.value;
+            wsUrl = `${WS_BASE}/${SYMBOL.toLowerCase()}@depth@100ms/${SYMBOL.toLowerCase()}@aggTrade`;
+            bids.clear();
+            asks.clear();
+            trades = [];
+            priceHistory = [];
+            obiHistory = [];
+            vpinHistory = [];
+            toxicityHistory = [];
+            spreadHistory = [];
+            els.bidsBody.innerHTML = '';
+            els.asksBody.innerHTML = '';
+            els.metricBid.textContent = '--';
+            els.metricAsk.textContent = '--';
+            els.metricSpread.textContent = '--';
+            els.metricObi.textContent = '--';
+            els.metricVpin.textContent = '--';
+            els.tradeCount.textContent = '0 trades';
+            els.intensityLabel.textContent = 'Intensity: -- /s';
+            chartPrice.data.datasets[0].data = Array(MAX_POINTS).fill(null);
+            chartPrice.update();
+            chartObi.data.datasets[0].data = Array(MAX_POINTS).fill(null);
+            chartObi.data.datasets[1].data = Array(MAX_POINTS).fill(null);
+            chartObi.update();
+            chartToxicity.data.datasets[0].data = Array(MAX_POINTS).fill(null);
+            chartToxicity.data.datasets[1].data = Array(MAX_POINTS).fill(null);
+            chartToxicity.update();
+            log(`Switched to ${SYMBOL}`, 'warn');
+            connect();
+        });
 
         // Init
         initCharts();
