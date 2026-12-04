@@ -458,15 +458,17 @@ function connect() {
   ws.onmessage = (event) => {
     try {
       const msg = JSON.parse(event.data);
+      // Binance US depth stream: { lastUpdateId, bids: [[price, qty], ...], asks: [[...], ...] }
+      // Combined stream wrapper: { stream: '...', data: { e: 'depthUpdate', ...} }
+      const depth = msg.data && msg.data.e === 'depthUpdate' ? msg.data : (msg.lastUpdateId ? msg : null);
+      if (!depth) return;
       lastTickTime = Date.now();
       clearTimeout(t1);
       if (currentMode !== 'live') setMode('live', true);
-      if (msg.e === 'depthUpdate') {
-        if (simulatorInterval) { clearInterval(simulatorInterval); simulatorInterval = null; log('Simulator cancelled — live feed active', 'ok'); }
-        for (const [p, s] of msg.b) applyDelta('bid', parseFloat(p), parseFloat(s));
-        for (const [p, s] of msg.a) applyDelta('ask', parseFloat(p), parseFloat(s));
-        renderTable(); updateMetrics();
-      }
+      if (simulatorInterval) { clearInterval(simulatorInterval); simulatorInterval = null; log('Simulator cancelled — live feed active', 'ok'); }
+      for (const [p, s] of depth.bids) applyDelta('bid', parseFloat(p), parseFloat(s));
+      for (const [p, s] of depth.asks) applyDelta('ask', parseFloat(p), parseFloat(s));
+      renderTable(); updateMetrics();
     } catch (e) { console.error('Parse error', e); }
   };
   ws.onerror = () => { log('Binance error', 'err'); if (ws === currentWs && !lastTickTime && currentMode !== 'replay' && !isManualOverride) { clearTimeout(t1); trySecondary(); } };
