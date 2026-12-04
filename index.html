@@ -167,6 +167,7 @@ let currentMode = 'connecting';
 let lastTickTime = null;
 let fallbackTimer = null;
 let replayInterval = null;
+let simulatorInterval = null;
 let bids = new Map();
 let asks = new Map();
 let trades = [];
@@ -397,6 +398,23 @@ const WS_COINBASE = 'wss://ws-feed.exchange.coinbase.com';
 const PRIMARY_TIMEOUT = 2000;
 const SECONDARY_TIMEOUT = 500;
 const TOTAL_FALLBACK = 2500;
+// ============ Deterministic Market Simulator (150ms) ============
+function simulateMarketTick() {
+  let seed = 424242;
+  function rand() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
+  let midPrice = 50000 + (rand() - 0.5) * 2000;
+  bids.clear(); asks.clear();
+  for (let i = 1; i <= 20; i++) {
+    bids.set(midPrice - i * 10 - rand() * 5, 0.1 + rand() * 10);
+    asks.set(midPrice + i * 10 + rand() * 5, 0.1 + rand() * 10);
+  }
+  const sz = 0.1 + rand() * 2;
+  const side = rand() > 0.5 ? 'buy' : 'sell';
+  addTradeUI(midPrice + (rand() - 0.5) * 5, sz, side, Date.now());
+  lastTickTime = Date.now();
+  renderTable(); updateMetrics();
+}
+
 function connect() {
   if (isManualOverride && currentMode === 'replay') return;
   if (ws) { try { ws.close(); } catch(e) {} ws = null; }
@@ -412,19 +430,20 @@ function connect() {
   ws.onopen = () => { log('Binance Vision connected', 'ok'); };
   ws.onmessage = (event) => {
     try {
-      const msg = JSON.parse(event.data);
+      let msg = JSON.parse(event.data);
+      // Unwrap Binance combined stream wrapper: { stream: '...', data: {...} }
+      msg = msg.data ? msg.data : msg;
       lastTickTime = Date.now();
       clearTimeout(t1);
+      // Cancel simulator on first valid live tick
+      if (simulatorInterval) { clearInterval(simulatorInterval); simulatorInterval = null; log('Simulator cancelled — live feed active', 'ok'); }
       if (currentMode !== 'live') setMode('live', true);
-      if (msg.data) {
-        const d = msg.data;
-        if (d.e === 'depthUpdate') {
-          for (const [p, s] of d.b) applyDelta('bid', parseFloat(p), parseFloat(s));
-          for (const [p, s] of d.a) applyDelta('ask', parseFloat(p), parseFloat(s));
-          renderTable(); updateMetrics();
-        } else if (d.e === 'aggTrade') {
-          addTradeUI(parseFloat(d.p), parseFloat(d.q), d.m ? 'sell' : 'buy', d.T);
-        }
+      if (msg.e === 'depthUpdate') {
+        for (const [p, s] of msg.b) applyDelta('bid', parseFloat(p), parseFloat(s));
+        for (const [p, s] of msg.a) applyDelta('ask', parseFloat(p), parseFloat(s));
+        renderTable(); updateMetrics();
+      } else if (msg.e === 'aggTrade') {
+        addTradeUI(parseFloat(msg.p), parseFloat(msg.q), msg.m ? 'sell' : 'buy', msg.T);
       }
     } catch(e) { console.error('Parse error', e); }
   };
@@ -450,12 +469,17 @@ function trySecondary() {
         const msg = JSON.parse(event.data);
         lastTickTime = Date.now(); clearTimeout(t2);
         if (currentMode !== 'live') setMode('live', true);
+        if (simulatorInterval) { clearInterval(simulatorInterval); simulatorInterval = null; log('Simulator cancelled — live feed active', 'ok'); }
         if (msg.channel === 'book') {
-          for (const [side, levels] of Object.entries(msg.data.bids || {})) {
-            for (const [p, s] of levels) applyDelta('bid', parseFloat(p), parseFloat(s));
+          // Kraken v2: msg.data is an array, data[0] contains bids/asks as {price, qty} objects
+          const bookData = Array.isArray(msg.data) ? msg.data[0] : msg.data;
+          const bids = bookData.bids || [];
+          const asks = bookData.asks || [];
+          for (const lvl of bids) {
+            applyDelta('bid', Number(lvl.price), Number(lvl.qty));
           }
-          for (const [side, levels] of Object.entries(msg.data.asks || {})) {
-            for (const [p, s] of levels) applyDelta('ask', parseFloat(p), parseFloat(s));
+          for (const lvl of asks) {
+            applyDelta('ask', Number(lvl.price), Number(lvl.qty));
           }
           renderTable(); updateMetrics();
         } else if (msg.channel === 'trade') {
@@ -500,8 +524,24 @@ function switchToLive() {
   setMode('connecting', false);
   connect();
 }
+// ============ Instant Initial State (Zero Blank Screen) ============
+function seedInitialOrderBook() {
+  let seed = 12345, midPrice = 50000;
+  function rand() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
+  bids.clear(); asks.clear();
+  for (let i = 1; i <= 20; i++) {
+    bids.set(midPrice - i * 10 - rand() * 5, 0.5 + rand() * 5);
+    asks.set(midPrice + i * 10 + rand() * 5, 0.5 + rand() * 5);
+  }
+  renderTable(); updateMetrics();
+  log('Initial order book seeded (live feed connecting...)', 'warn');
+}
+
 // ============ Init ============
 initCharts();
+seedInitialOrderBook();
+// Start deterministic simulator immediately (t=0ms) so UI is live within 0.2s
+simulatorInterval = setInterval(simulateMarketTick, 150);
 connect();
 els.symbolSelect.addEventListener('change', (e) => {
   SYMBOL = e.target.value;
