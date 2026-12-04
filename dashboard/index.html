@@ -156,6 +156,12 @@ details[open] .methodology-summary::after { content: '▲'; }
 </div>
 </details>
 <script>
+// ============ Null-safe DOM helpers ============
+const $ = (id) => document.getElementById(id);
+const setText = (id, val) => { const el = $(id); if (el) el.textContent = val; };
+const setClass = (id, cls) => { const el = $(id); if (el) el.className = cls; };
+const setInnerHTML = (id, html) => { const el = $(id); if (el) el.innerHTML = html; };
+
 // ============ State ============
 let SYMBOL = 'BTCUSDT';
 let ws = null;
@@ -168,6 +174,7 @@ let lastTickTime = null;
 let fallbackTimer = null;
 let replayInterval = null;
 let simulatorInterval = null;
+let feedStartTime = null;
 let bids = new Map();
 let asks = new Map();
 let trades = [];
@@ -177,8 +184,8 @@ let obiL5History = [];
 let obiL20History = [];
 let vpinHistory = [];
 let microEdgeHistory = [];
-let netFlowHistory = [];
 let latencyHistory = [];
+let netFlowHistory = [];
 let MAX_POINTS = 60;
 let VPIN_BUCKET_VOLUME = 10.0;
 let _vpinBuckets = [];
@@ -186,72 +193,90 @@ let _vpinCurBuy = 0, _vpinCurSell = 0, _vpinCurVol = 0;
 let _prevBidDepth = {}, _prevAskDepth = {};
 let _spoofCancelCount = 0;
 
-// ============ DOM ============
-const els = {
-  bidsBody: document.getElementById('bidsBody'),
-  asksBody: document.getElementById('asksBody'),
-  metricBid: document.getElementById('metricBid'),
-  metricAsk: document.getElementById('metricAsk'),
-  metricSpread: document.getElementById('metricSpread'),
-  metricObiL1: document.getElementById('metricObiL1'),
-  metricObiL5: document.getElementById('metricObiL5'),
-  metricObiL20: document.getElementById('metricObiL20'),
-  metricMicroEdge: document.getElementById('metricMicroEdge'),
-  metricVpin: document.getElementById('metricVpin'),
-  metricNetFlow: document.getElementById('metricNetFlow'),
-  metricLatency: document.getElementById('metricLatency'),
-  statusDot: document.getElementById('statusDot'),
-  statusText: document.getElementById('statusText'),
-  modeBadge: document.getElementById('modeBadge'),
-  symbolSelect: document.getElementById('symbolSelect'),
-  toggleManual: document.getElementById('toggleManual'),
-  tradeFeed: document.getElementById('tradeFeed'),
-  tradeCount: document.getElementById('tradeCount'),
-  spoofAlert: document.getElementById('spoofAlert'),
-  log: document.getElementById('log'),
-};
+// ============ DOM refs (captured after DOMContentLoaded) ============
+let els = {};
+function captureEls() {
+  els = {
+    bidsBody: $('bidsBody'),
+    asksBody: $('asksBody'),
+    metricBid: $('metricBid'),
+    metricAsk: $('metricAsk'),
+    metricSpread: $('metricSpread'),
+    metricObiL1: $('metricObiL1'),
+    metricObiL5: $('metricObiL5'),
+    metricObiL20: $('metricObiL20'),
+    metricMicroEdge: $('metricMicroEdge'),
+    metricVpin: $('metricVpin'),
+    metricNetFlow: $('metricNetFlow'),
+    metricLatency: $('metricLatency'),
+    statusDot: $('statusDot'),
+    statusText: $('statusText'),
+    modeBadge: $('modeBadge'),
+    symbolSelect: $('symbolSelect'),
+    toggleManual: $('toggleManual'),
+    tradeFeed: $('tradeFeed'),
+    tradeCount: $('tradeCount'),
+    spoofAlert: $('spoofAlert'),
+    log: $('log'),
+  };
+}
 let chartPrice, chartObi, chartVpin;
 
 // ============ Charts ============
 function initCharts() {
-  chartPrice = new Chart(document.getElementById('chartPrice'), {
-    type: 'line', data: { labels: Array(MAX_POINTS).fill(''), datasets: [{ label: 'Mid Price', data: Array(MAX_POINTS).fill(null), borderColor: '#00d4aa', backgroundColor: 'rgba(0,212,170,0.1)', borderWidth: 2, pointRadius: 0, tension: 0.4, fill: true }] },
-    options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: false } }, scales: { x: { display: false }, y: { grid: { color: '#1a1a22' }, ticks: { color: '#8b8b93', font: { size: 10 } } } } }
-  });
-  chartObi = new Chart(document.getElementById('chartObi'), {
-    type: 'line', data: { labels: Array(MAX_POINTS).fill(''), datasets: [ { label: 'L1 OBI', data: Array(MAX_POINTS).fill(null), borderColor: '#ffb300', backgroundColor: 'rgba(255,179,0,0.1)', borderWidth: 2, pointRadius: 0, tension: 0.4, fill: true }, { label: 'L5 OBI', data: Array(MAX_POINTS).fill(null), borderColor: '#00d4aa', backgroundColor: 'rgba(0,212,170,0.1)', borderWidth: 2, pointRadius: 0, tension: 0.4, fill: true }, { label: 'L20 OBI', data: Array(MAX_POINTS).fill(null), borderColor: '#8b8b93', backgroundColor: 'rgba(139,139,147,0.1)', borderWidth: 2, pointRadius: 0, tension: 0.4, fill: true } ], options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: true, position: 'bottom', labels: { color: '#8b8b93', font: { size: 10 } } } }, scales: { x: { display: false }, y: { min: -1, max: 1, grid: { color: '#1a1a22' }, ticks: { color: '#8b8b93', font: { size: 10 } } } } }
-  });
-  chartVpin = new Chart(document.getElementById('chartVpin'), {
-    type: 'line', data: { labels: Array(MAX_POINTS).fill(''), datasets: [ { label: 'VPIN', data: Array(MAX_POINTS).fill(null), borderColor: '#ff6b6b', backgroundColor: 'rgba(255,107,107,0.1)', borderWidth: 2, pointRadius: 0, tension: 0.4, fill: true }, { label: 'Micro Edge (bps)', data: Array(MAX_POINTS).fill(null), borderColor: '#00d4aa', backgroundColor: 'rgba(0,212,170,0.1)', borderWidth: 2, pointRadius: 0, tension: 0.4, fill: false } ], options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: true, position: 'bottom', labels: { color: '#8b8b93', font: { size: 10 } } } }, scales: { x: { display: false }, y: { grid: { color: '#1a1a22' }, ticks: { color: '#8b8b93', font: { size: 10 } } } } }
-  });
+  chartPrice = new Chart($('chartPrice'), { type: 'line', data: { labels: [], datasets: [{ label: 'Mid Price', data: [], borderColor: '#00d4aa', borderWidth: 2, pointRadius: 0 }] }, options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: false } }, scales: { x: { display: false }, y: { grid: { color: '#1a1a22' }, ticks: { color: '#8b8b93' } } } } });
+  chartObi = new Chart($('chartObi'), { type: 'line', data: { labels: [], datasets: [ { label: 'L1 OBI', data: [], borderColor: '#ffb300', borderWidth: 2, pointRadius: 0 }, { label: 'L5 OBI', data: [], borderColor: '#00d4aa', borderWidth: 2, pointRadius: 0 }, { label: 'L20 OBI', data: [], borderColor: '#8b8b93', borderWidth: 2, pointRadius: 0 } ] }, options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: true, position: 'bottom', labels: { color: '#8b8b93', font: { size: 10 } } } }, scales: { x: { display: false }, y: { min: -1, max: 1, grid: { color: '#1a1a22' }, ticks: { color: '#8b8b93' } } } } });
+  chartVpin = new Chart($('chartVpin'), { type: 'line', data: { labels: [], datasets: [ { label: 'VPIN', data: [], borderColor: '#ff6b6b', borderWidth: 2, pointRadius: 0 }, { label: 'Micro Edge', data: [], borderColor: '#00d4aa', borderWidth: 2, pointRadius: 0 } ] }, options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: true, position: 'bottom', labels: { color: '#8b8b93', font: { size: 10 } } } }, scales: { x: { display: false }, y: { grid: { color: '#1a1a22' }, ticks: { color: '#8b8b93' } } } } });
 }
-</script>
-<script>
+
 // ============ Logging & Status ============
-function log(msg, type='ok') {
+function log(msg, type = 'ok') {
   const now = new Date().toLocaleTimeString('en-US', { hour12: false });
-  const e = document.createElement('div'); e.className = `log-entry ${type}`; e.textContent = `[${now}] ${msg}`;
-  els.log.prepend(e); if (els.log.children.length > 200) els.log.lastChild.remove();
+  const e = document.createElement('div');
+  e.className = `log-entry ${type}`;
+  e.textContent = `[${now}] ${msg}`;
+  const logEl = $('log');
+  if (logEl) { logEl.prepend(e); if (logEl.children.length > 200) logEl.lastChild.remove(); }
 }
 function setMode(mode, connected) {
-  currentMode = mode; isConnected = connected; isReplay = (mode === 'replay');
+  currentMode = mode;
+  isConnected = connected;
+  isReplay = (mode === 'replay');
   const dot = els.statusDot, text = els.statusText, badge = els.modeBadge, toggle = els.toggleManual;
-  if (mode === 'live') { dot.className = 'status-dot live'; text.textContent = 'LIVE — WebSocket feed'; text.style.color = 'var(--buy)'; badge.textContent = '[LIVE: BINANCE]'; badge.className = 'mode-badge live'; toggle.textContent = 'Switch to Replay'; toggle.onclick = () => switchToReplay(); log('Live WebSocket feed active', 'ok'); }
-  else if (mode === 'replay') { dot.className = 'status-dot replay'; text.textContent = 'REPLAY DEMO — deterministic tape'; text.style.color = 'var(--replay)'; badge.textContent = '[REPLAY DEMO]'; badge.className = 'mode-badge replay'; toggle.textContent = 'Switch to Live'; toggle.onclick = () => switchToLive(); log('Replay mode active', 'replay'); }
-  else { dot.className = 'status-dot'; text.textContent = 'Connecting&hellip;'; text.style.color = 'var(--muted)'; badge.textContent = '[CONNECTING]'; badge.className = 'mode-badge'; }
+  if (mode === 'live') {
+    if (dot) dot.className = 'status-dot live';
+    if (text) { text.textContent = 'LIVE — WebSocket feed'; text.style.color = 'var(--buy)'; }
+    if (badge) { badge.textContent = '[LIVE: BINANCE]'; badge.className = 'mode-badge live'; }
+    if (toggle) { toggle.textContent = 'Switch to Replay'; toggle.onclick = () => switchToReplay(); }
+    log('Live WebSocket feed active', 'ok');
+  } else if (mode === 'replay') {
+    if (dot) dot.className = 'status-dot replay';
+    if (text) { text.textContent = 'REPLAY DEMO — deterministic tape'; text.style.color = 'var(--replay)'; }
+    if (badge) { badge.textContent = '[REPLAY DEMO]'; badge.className = 'mode-badge replay'; }
+    if (toggle) { toggle.textContent = 'Switch to Live'; toggle.onclick = () => switchToLive(); }
+    log('Replay mode active', 'replay');
+  } else {
+    if (dot) dot.className = 'status-dot';
+    if (text) { text.textContent = 'Connecting&hellip;'; text.style.color = 'var(--muted)'; }
+    if (badge) { badge.textContent = '[CONNECTING]'; badge.className = 'mode-badge'; }
+  }
 }
+
 // ============ Order Book Helpers ============
-function sortedBids() { return [...bids.entries()].filter(([p,s]) => s > 0).sort((a,b) => b[0]-a[0]).slice(0, 15); }
-function sortedAsks() { return [...asks.entries()].filter(([p,s]) => s > 0).sort((a,b) => a[0]-b[0]).slice(0, 15); }
+function sortedBids() { return [...bids.entries()].filter(([p, s]) => s > 0).sort((a, b) => b[0] - a[0]).slice(0, 15); }
+function sortedAsks() { return [...asks.entries()].filter(([p, s]) => s > 0).sort((a, b) => a[0] - b[0]).slice(0, 15); }
 function depthAt(side, n) {
-  const levels = (side === 'bid' ? [...bids.entries()] : [...asks.entries()]).filter(([p,s]) => s > 0).sort((a,b) => side === 'bid' ? b[0]-a[0] : a[0]-b[0]).slice(0, n);
+  const levels = (side === 'bid' ? [...bids.entries()] : [...asks.entries()]).filter(([p, s]) => s > 0).sort((a, b) => side === 'bid' ? b[0] - a[0] : a[0] - b[0]).slice(0, n);
   return levels.reduce((a, b) => a + b[1], 0);
 }
-function obiAt(n) { const bv = depthAt('bid', n), av = depthAt('ask', n), t = bv + av; return t > 0 ? (bv - av) / t : 0; }
+function obiAt(n) {
+  const bv = depthAt('bid', n), av = depthAt('ask', n), t = bv + av;
+  return t > 0 ? (bv - av) / t : 0;
+}
 function renderTable() {
   const br = sortedBids(), ar = sortedAsks();
-  els.bidsBody.innerHTML = br.map(([p,s]) => `<tr class="bid-row"><td class="price-col">${p.toFixed(2)}</td><td class="size-col">${s.toFixed(4)}</td><td class="total-col">${(p*s).toFixed(2)}</td></tr>`).join('');
-  els.asksBody.innerHTML = ar.map(([p,s]) => `<tr class="ask-row"><td class="price-col">${p.toFixed(2)}</td><td class="size-col">${s.toFixed(4)}</td><td class="total-col">${(p*s).toFixed(2)}</td></tr>`).join('');
+  setInnerHTML('bidsBody', br.map(([p, s]) => `<tr class="bid-row"><td class="price-col">${p.toFixed(2)}</td><td class="size-col">${s.toFixed(4)}</td><td class="total-col">${(p * s).toFixed(2)}</td></tr>`).join(''));
+  setInnerHTML('asksBody', ar.map(([p, s]) => `<tr class="ask-row"><td class="price-col">${p.toFixed(2)}</td><td class="size-col">${s.toFixed(4)}</td><td class="total-col">${(p * s).toFixed(2)}</td></tr>`).join(''));
 }
 function applyDelta(side, price, size) {
   const map = side === 'bid' ? bids : asks;
@@ -261,7 +286,6 @@ function applyDelta(side, price, size) {
 function addTrade(price, size, side, timestamp) {
   trades.unshift({ price, size, side, time: timestamp });
   if (trades.length > 100) trades.pop();
-  // VPIN volume-synchronized bucket
   _vpinCurVol += size;
   if (side === 'buy') { _vpinCurBuy += size; } else { _vpinCurSell += size; }
   if (_vpinCurVol >= VPIN_BUCKET_VOLUME) {
@@ -271,7 +295,6 @@ function addTrade(price, size, side, timestamp) {
     if (_vpinBuckets.length > 50) _vpinBuckets.shift();
     _vpinCurBuy = _vpinCurSell = _vpinCurVol = 0;
   }
-  // Spoof detection: count cancellations (size === 0 deltas tracked separately)
 }
 function computeVPIN() {
   if (_vpinBuckets.length < 10) {
@@ -298,8 +321,8 @@ function computeMicroPrice() {
 function computeNetFlow() {
   const now = Date.now();
   const recent = trades.filter(t => now - t.time <= 10000);
-  const buyVol = recent.filter(t => t.side === 'buy').reduce((a,b) => a + b.size, 0);
-  const sellVol = recent.filter(t => t.side === 'sell').reduce((a,b) => a + b.size, 0);
+  const buyVol = recent.filter(t => t.side === 'buy').reduce((a, b) => a + b.size, 0);
+  const sellVol = recent.filter(t => t.side === 'sell').reduce((a, b) => a + b.size, 0);
   return buyVol - sellVol;
 }
 function computeIntensity() {
@@ -307,49 +330,60 @@ function computeIntensity() {
   const recent = trades.filter(t => now - t.time <= 60000);
   return (recent.length / 60).toFixed(1);
 }
+function addTradeUI(price, size, side, timestamp) {
+  addTrade(price, size, side, timestamp);
+  const item = document.createElement('li');
+  item.className = `trade-item ${side}`;
+  const ts = new Date(timestamp).toLocaleTimeString('en-US', { hour12: false, second: '2-digit' });
+  item.innerHTML = `<span class="trade-time">${ts}</span><span style="margin:0 12px;">${size.toFixed(4)}</span><span class="trade-size">${price.toFixed(2)}</span><span style="color:var(--muted); font-size:0.7rem;">${side.toUpperCase()}</span>`;
+  const feed = $('tradeFeed');
+  if (feed) { feed.prepend(item); if (feed.children.length > 60) feed.lastChild.remove(); }
+  setText('tradeCount', `${trades.length} trades`);
+  const nf = computeNetFlow();
+  setText('metricNetFlow', (nf >= 0 ? '+' : '') + nf.toFixed(4));
+  const intensity = computeIntensity();
+  const netFlowLabel = $('netFlowLabel');
+  if (netFlowLabel) netFlowLabel.textContent = `Net Flow 10s: ${nf >= 0 ? '+' : ''}${nf.toFixed(4)}  Intensity: ${intensity}/s`;
+}
 function updateMetrics() {
   const br = sortedBids(), ar = sortedAsks();
   const bb = br.length > 0 ? br[0][0] : null, ba = ar.length > 0 ? ar[0][0] : null;
-  if (bb) els.metricBid.textContent = bb.toFixed(2);
-  if (ba) els.metricAsk.textContent = ba.toFixed(2);
+  if (bb) setText('metricBid', bb.toFixed(2));
+  if (ba) setText('metricAsk', ba.toFixed(2));
   if (bb && ba) {
     const spread = ba - bb;
     const mid = (bb + ba) / 2;
     const spreadBps = (spread / mid) * 10000;
     const obi1 = obiAt(1), obi5 = obiAt(5), obi20 = obiAt(20);
-    els.metricSpread.textContent = spreadBps.toFixed(2);
-    [ 'ObiL1', 'ObiL5', 'ObiL20' ].forEach((key, i) => {
-      const v = [obi1, obi5, obi20][i];
-      const el = els[`metric${key}`];
-      el.textContent = v.toFixed(3);
-      el.className = v > 0.2 ? 'metric-value positive' : v < -0.2 ? 'metric-value negative' : 'metric-value neutral';
+    setText('metricSpread', spreadBps.toFixed(2));
+    [['ObiL1', obi1], ['ObiL5', obi5], ['ObiL20', obi20]].forEach(([key, v]) => {
+      const el = $(`metric${key}`);
+      if (el) {
+        el.textContent = v.toFixed(3);
+        el.className = v > 0.2 ? 'metric-value positive' : v < -0.2 ? 'metric-value negative' : 'metric-value neutral';
+      }
     });
-    // Micro-price
     const mp = computeMicroPrice();
     if (mp.mid) {
-      els.metricMicroEdge.textContent = mp.edgeBps.toFixed(2);
-      els.metricMicroEdge.className = Math.abs(mp.edgeBps) > 0.5 ? 'metric-value positive' : 'metric-value neutral';
+      setText('metricMicroEdge', mp.edgeBps.toFixed(2));
+      setClass('metricMicroEdge', Math.abs(mp.edgeBps) > 0.5 ? 'metric-value positive' : 'metric-value neutral');
     }
-    // VPIN
     const vpin = computeVPIN();
     if (vpin !== null) {
-      els.metricVpin.textContent = vpin.toFixed(3);
-      els.metricVpin.className = vpin > 0.6 ? 'metric-value toxic' : vpin > 0.35 ? 'metric-value neutral' : 'metric-value neutral';
+      setText('metricVpin', vpin.toFixed(3));
+      setClass('metricVpin', vpin > 0.6 ? 'metric-value toxic' : vpin > 0.35 ? 'metric-value neutral' : 'metric-value neutral');
     }
-    // Net flow
     const nf = computeNetFlow();
-    els.metricNetFlow.textContent = (nf >= 0 ? '+' : '') + nf.toFixed(4);
-    els.netFlowLabel = els.netFlowLabel || document.getElementById('netFlowLabel');
-    if (els.netFlowLabel) els.netFlowLabel.textContent = `Net Flow 10s: ${nf >= 0 ? '+' : ''}${nf.toFixed(4)}`;
-    // Feed latency
+    setText('metricNetFlow', (nf >= 0 ? '+' : '') + nf.toFixed(4));
+    const netFlowLabel = $('netFlowLabel');
+    if (netFlowLabel) netFlowLabel.textContent = `Net Flow 10s: ${nf >= 0 ? '+' : ''}${nf.toFixed(4)}`;
     if (lastTickTime) {
       const lat = Date.now() - lastTickTime;
-      els.metricLatency.textContent = lat.toFixed(0);
-      els.metricLatency.className = lat > 1000 ? 'metric-value latency' : 'metric-value neutral';
+      setText('metricLatency', lat.toFixed(0));
+      setClass('metricLatency', lat > 1000 ? 'metric-value latency' : 'metric-value neutral');
       latencyHistory.push({ t: Date.now(), v: lat });
       if (latencyHistory.length > MAX_POINTS) latencyHistory.shift();
     }
-    // Chart updates
     const now = Date.now();
     priceHistory.push({ t: now, v: mid });
     obiL1History.push({ t: now, v: obi1 });
@@ -376,25 +410,8 @@ function updateMetrics() {
     chartVpin.update('none');
   }
 }
-function addTradeUI(price, size, side, timestamp) {
-  addTrade(price, size, side, timestamp);
-  const item = document.createElement('li');
-  item.className = `trade-item ${side}`;
-  const ts = new Date(timestamp).toLocaleTimeString('en-US', { hour12: false, second: '2-digit' });
-  item.innerHTML = `<span class="trade-time">${ts}</span><span style="margin:0 12px;">${size.toFixed(4)}</span><span class="trade-size">${price.toFixed(2)}</span><span style="color:var(--muted); font-size:0.7rem;">${side.toUpperCase()}</span>`;
-  els.tradeFeed.prepend(item);
-  if (els.tradeFeed.children.length > 60) els.tradeFeed.lastChild.remove();
-  els.tradeCount.textContent = `${trades.length} trades`;
-  const nf = computeNetFlow();
-  els.metricNetFlow.textContent = (nf >= 0 ? '+' : '') + nf.toFixed(4);
-  const intensity = computeIntensity();
-  const netFlowLabel = document.getElementById('netFlowLabel');
-  if (netFlowLabel) netFlowLabel.textContent = `Net Flow 10s: ${nf >= 0 ? '+' : ''}${nf.toFixed(4)}  Intensity: ${intensity}/s`;
-}
-// ============ Cascading WebSocket Connector ============
 const WS_BINANCE = `wss://data-stream.binance.vision/stream?streams=${SYMBOL.toLowerCase()}@depth20@100ms/${SYMBOL.toLowerCase()}@aggTrade`;
 const WS_KRAKEN = 'wss://ws.kraken.com/v2';
-const WS_COINBASE = 'wss://ws-feed.exchange.coinbase.com';
 const PRIMARY_TIMEOUT = 2000;
 const SECONDARY_TIMEOUT = 500;
 const TOTAL_FALLBACK = 2500;
@@ -414,11 +431,10 @@ function simulateMarketTick() {
   lastTickTime = Date.now();
   renderTable(); updateMetrics();
 }
-
 function connect() {
   if (isManualOverride && currentMode === 'replay') return;
-  if (ws) { try { ws.close(); } catch(e) {} ws = null; }
-  log(`Connecting Tier 1: Binance Vision`, 'warn');
+  if (ws) { try { ws.close(); } catch (e) {} ws = null; }
+  log('Connecting Tier 1: Binance Vision', 'warn');
   feedStartTime = Date.now();
   const t1 = setTimeout(() => {
     if (!lastTickTime && currentMode !== 'replay' && !isManualOverride) {
@@ -431,11 +447,9 @@ function connect() {
   ws.onmessage = (event) => {
     try {
       let msg = JSON.parse(event.data);
-      // Unwrap Binance combined stream wrapper: { stream: '...', data: {...} }
       msg = msg.data ? msg.data : msg;
       lastTickTime = Date.now();
       clearTimeout(t1);
-      // Cancel simulator on first valid live tick
       if (simulatorInterval) { clearInterval(simulatorInterval); simulatorInterval = null; log('Simulator cancelled — live feed active', 'ok'); }
       if (currentMode !== 'live') setMode('live', true);
       if (msg.e === 'depthUpdate') {
@@ -445,7 +459,7 @@ function connect() {
       } else if (msg.e === 'aggTrade') {
         addTradeUI(parseFloat(msg.p), parseFloat(msg.q), msg.m ? 'sell' : 'buy', msg.T);
       }
-    } catch(e) { console.error('Parse error', e); }
+    } catch (e) { console.error('Parse error', e); }
   };
   ws.onerror = () => { log('Binance error', 'err'); if (!lastTickTime && currentMode !== 'replay' && !isManualOverride) { clearTimeout(t1); trySecondary(); } };
   ws.onclose = () => { if (!lastTickTime && currentMode !== 'replay' && !isManualOverride) { log('Binance closed', 'warn'); clearTimeout(t1); trySecondary(); } };
@@ -471,31 +485,26 @@ function trySecondary() {
         if (currentMode !== 'live') setMode('live', true);
         if (simulatorInterval) { clearInterval(simulatorInterval); simulatorInterval = null; log('Simulator cancelled — live feed active', 'ok'); }
         if (msg.channel === 'book') {
-          // Kraken v2: msg.data is an array, data[0] contains bids/asks as {price, qty} objects
           const bookData = Array.isArray(msg.data) ? msg.data[0] : msg.data;
-          const bids = bookData.bids || [];
-          const asks = bookData.asks || [];
-          for (const lvl of bids) {
-            applyDelta('bid', Number(lvl.price), Number(lvl.qty));
-          }
-          for (const lvl of asks) {
-            applyDelta('ask', Number(lvl.price), Number(lvl.qty));
-          }
+          const bidsArr = bookData.bids || [];
+          const asksArr = bookData.asks || [];
+          for (const lvl of bidsArr) { applyDelta('bid', Number(lvl.price), Number(lvl.qty)); }
+          for (const lvl of asksArr) { applyDelta('ask', Number(lvl.price), Number(lvl.qty)); }
           renderTable(); updateMetrics();
         } else if (msg.channel === 'trade') {
           for (const t of msg.data.trades || []) addTradeUI(parseFloat(t.price), parseFloat(t.qty), t.side, new Date(t.time).getTime());
         }
-      } catch(e) { console.error('Kraken parse error', e); }
+      } catch (e) { console.error('Kraken parse error', e); }
     };
     ws.onerror = () => { if (!lastTickTime && currentMode !== 'replay' && !isManualOverride) { clearTimeout(t2); switchToReplay(); } };
     ws.onclose = () => { if (!lastTickTime && currentMode !== 'replay' && !isManualOverride) { clearTimeout(t2); switchToReplay(); } };
-  } catch(e) { clearTimeout(t2); switchToReplay(); }
+  } catch (e) { clearTimeout(t2); switchToReplay(); }
 }
 function switchToReplay() {
   if (isManualOverride && currentMode === 'live') return;
   isManualOverride = false; setMode('replay', true);
   log('Replay mode: deterministic L2 + trade tape', 'replay');
-  if (ws) { try { ws.close(); } catch(e) {} ws = null; }
+  if (ws) { try { ws.close(); } catch (e) {} ws = null; }
   let seed = 12345, midPrice = 50000;
   function rand() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
   bids.clear(); asks.clear();
@@ -536,33 +545,37 @@ function seedInitialOrderBook() {
   renderTable(); updateMetrics();
   log('Initial order book seeded (live feed connecting...)', 'warn');
 }
-
 // ============ Init ============
-initCharts();
-seedInitialOrderBook();
-// Start deterministic simulator immediately (t=0ms) so UI is live within 0.2s
-simulatorInterval = setInterval(simulateMarketTick, 150);
-connect();
-els.symbolSelect.addEventListener('change', (e) => {
-  SYMBOL = e.target.value;
-  bids.clear(); asks.clear(); trades = []; lastTickTime = null;
-  priceHistory = []; obiL1History = []; obiL5History = []; obiL20History = []; vpinHistory = []; microEdgeHistory = []; latencyHistory = [];
-  netFlowHistory = [];
-  els.bidsBody.innerHTML = ''; els.asksBody.innerHTML = '';
-  els.metricBid.textContent = '--'; els.metricAsk.textContent = '--'; els.metricSpread.textContent = '--';
-  els.metricObiL1.textContent = '--'; els.metricObiL5.textContent = '--'; els.metricObiL20.textContent = '--';
-  els.metricMicroEdge.textContent = '--'; els.metricVpin.textContent = '--'; els.metricNetFlow.textContent = '--'; els.metricLatency.textContent = '--';
-  els.tradeCount.textContent = '0 trades';
-  chartPrice.data.datasets[0].data = Array(MAX_POINTS).fill(null); chartPrice.update();
-  chartObi.data.datasets[0].data = Array(MAX_POINTS).fill(null); chartObi.data.datasets[1].data = Array(MAX_POINTS).fill(null); chartObi.data.datasets[2].data = Array(MAX_POINTS).fill(null); chartObi.update();
-  chartVpin.data.datasets[0].data = Array(MAX_POINTS).fill(null); chartVpin.data.datasets[1].data = Array(MAX_POINTS).fill(null); chartVpin.update();
-  log(`Switched to ${SYMBOL}`, 'warn');
-  if (replayInterval) { clearInterval(replayInterval); replayInterval = null; }
-  isReplay = false;
+document.addEventListener('DOMContentLoaded', () => {
+  captureEls();
+  initCharts();
+  seedInitialOrderBook();
+  simulatorInterval = setInterval(simulateMarketTick, 150);
   connect();
-});
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && !isConnected && !isReplay && !isManualOverride) connect();
+  const symbolSelect = $('symbolSelect');
+  if (symbolSelect) {
+    symbolSelect.addEventListener('change', (e) => {
+      SYMBOL = e.target.value;
+      bids.clear(); asks.clear(); trades = []; lastTickTime = null;
+      priceHistory = []; obiL1History = []; obiL5History = []; obiL20History = []; vpinHistory = []; microEdgeHistory = []; latencyHistory = [];
+      netFlowHistory = [];
+      setInnerHTML('bidsBody', ''); setInnerHTML('asksBody', '');
+      setText('metricBid', '--'); setText('metricAsk', '--'); setText('metricSpread', '--');
+      setText('metricObiL1', '--'); setText('metricObiL5', '--'); setText('metricObiL20', '--');
+      setText('metricMicroEdge', '--'); setText('metricVpin', '--'); setText('metricNetFlow', '--'); setText('metricLatency', '--');
+      setText('tradeCount', '0 trades');
+      chartPrice.data.datasets[0].data = Array(MAX_POINTS).fill(null); chartPrice.update();
+      chartObi.data.datasets[0].data = Array(MAX_POINTS).fill(null); chartObi.data.datasets[1].data = Array(MAX_POINTS).fill(null); chartObi.data.datasets[2].data = Array(MAX_POINTS).fill(null); chartObi.update();
+      chartVpin.data.datasets[0].data = Array(MAX_POINTS).fill(null); chartVpin.data.datasets[1].data = Array(MAX_POINTS).fill(null); chartVpin.update();
+      log(`Switched to ${SYMBOL}`, 'warn');
+      if (replayInterval) { clearInterval(replayInterval); replayInterval = null; }
+      isReplay = false;
+      connect();
+    });
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && !isConnected && !isReplay && !isManualOverride) connect();
+  });
 });
 </script>
 </body>
