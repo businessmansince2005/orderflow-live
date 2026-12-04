@@ -412,19 +412,18 @@ function connect() {
   ws.onopen = () => { log('Binance Vision connected', 'ok'); };
   ws.onmessage = (event) => {
     try {
-      const msg = JSON.parse(event.data);
+      let msg = JSON.parse(event.data);
+      // Unwrap Binance combined stream wrapper: { stream: '...', data: {...} }
+      msg = msg.data ? msg.data : msg;
       lastTickTime = Date.now();
       clearTimeout(t1);
       if (currentMode !== 'live') setMode('live', true);
-      if (msg.data) {
-        const d = msg.data;
-        if (d.e === 'depthUpdate') {
-          for (const [p, s] of d.b) applyDelta('bid', parseFloat(p), parseFloat(s));
-          for (const [p, s] of d.a) applyDelta('ask', parseFloat(p), parseFloat(s));
-          renderTable(); updateMetrics();
-        } else if (d.e === 'aggTrade') {
-          addTradeUI(parseFloat(d.p), parseFloat(d.q), d.m ? 'sell' : 'buy', d.T);
-        }
+      if (msg.e === 'depthUpdate') {
+        for (const [p, s] of msg.b) applyDelta('bid', parseFloat(p), parseFloat(s));
+        for (const [p, s] of msg.a) applyDelta('ask', parseFloat(p), parseFloat(s));
+        renderTable(); updateMetrics();
+      } else if (msg.e === 'aggTrade') {
+        addTradeUI(parseFloat(msg.p), parseFloat(msg.q), msg.m ? 'sell' : 'buy', msg.T);
       }
     } catch(e) { console.error('Parse error', e); }
   };
@@ -451,11 +450,15 @@ function trySecondary() {
         lastTickTime = Date.now(); clearTimeout(t2);
         if (currentMode !== 'live') setMode('live', true);
         if (msg.channel === 'book') {
-          for (const [side, levels] of Object.entries(msg.data.bids || {})) {
-            for (const [p, s] of levels) applyDelta('bid', parseFloat(p), parseFloat(s));
+          // Kraken v2: msg.data is an array, data[0] contains bids/asks as {price, qty} objects
+          const bookData = Array.isArray(msg.data) ? msg.data[0] : msg.data;
+          const bids = bookData.bids || [];
+          const asks = bookData.asks || [];
+          for (const lvl of bids) {
+            applyDelta('bid', Number(lvl.price), Number(lvl.qty));
           }
-          for (const [side, levels] of Object.entries(msg.data.asks || {})) {
-            for (const [p, s] of levels) applyDelta('ask', parseFloat(p), parseFloat(s));
+          for (const lvl of asks) {
+            applyDelta('ask', Number(lvl.price), Number(lvl.qty));
           }
           renderTable(); updateMetrics();
         } else if (msg.channel === 'trade') {
@@ -500,8 +503,22 @@ function switchToLive() {
   setMode('connecting', false);
   connect();
 }
+// ============ Instant Initial State (Zero Blank Screen) ============
+function seedInitialOrderBook() {
+  let seed = 12345, midPrice = 50000;
+  function rand() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
+  bids.clear(); asks.clear();
+  for (let i = 1; i <= 20; i++) {
+    bids.set(midPrice - i * 10 - rand() * 5, 0.5 + rand() * 5);
+    asks.set(midPrice + i * 10 + rand() * 5, 0.5 + rand() * 5);
+  }
+  renderTable(); updateMetrics();
+  log('Initial order book seeded (live feed connecting...)', 'warn');
+}
+
 // ============ Init ============
 initCharts();
+seedInitialOrderBook();
 connect();
 els.symbolSelect.addEventListener('change', (e) => {
   SYMBOL = e.target.value;
