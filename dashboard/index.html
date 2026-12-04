@@ -243,20 +243,11 @@ function captureEls() {
 let chartPrice, chartObi, chartVpin;
 
 // ============ Charts ============
-function getChart(id) {
-  const canvas = $(id);
-  return canvas ? Chart.getChart(canvas) : null;
-}
 function initCharts() {
   if (typeof Chart === 'undefined') { console.warn('Chart.js not loaded — charts disabled'); return; }
-  // Destroy any existing charts on these canvases
-  ['chartPrice', 'chartObi', 'chartVpin'].forEach(id => {
-    const existing = Chart.getChart($(id));
-    if (existing) existing.destroy();
-  });
-  chartPrice = new Chart($('chartPrice'), { type: 'line', data: { labels: [], datasets: [{ label: 'Mid Price', data: [], borderColor: '#00d4aa', borderWidth: 2, pointRadius: 0, fill: false }] }, options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: false } }, scales: { x: { display: false, type: 'time' }, y: { grid: { color: '#1a1a22' }, ticks: { color: '#8b8b93' } } } } });
-  chartObi = new Chart($('chartObi'), { type: 'line', data: { labels: [], datasets: [ { label: 'L1 OBI', data: [], borderColor: '#ffb300', borderWidth: 2, pointRadius: 0, fill: false }, { label: 'L5 OBI', data: [], borderColor: '#00d4aa', borderWidth: 2, pointRadius: 0, fill: false }, { label: 'L20 OBI', data: [], borderColor: '#8b8b93', borderWidth: 2, pointRadius: 0, fill: false } ] }, options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: true, position: 'bottom', labels: { color: '#8b8b93', font: { size: 10 } } } }, scales: { x: { display: false, type: 'time' }, y: { min: -1, max: 1, grid: { color: '#1a1a22' }, ticks: { color: '#8b8b93' } } } } });
-  chartVpin = new Chart($('chartVpin'), { type: 'line', data: { labels: [], datasets: [ { label: 'VPIN', data: [], borderColor: '#ff6b6b', borderWidth: 2, pointRadius: 0, fill: false }, { label: 'Micro Edge', data: [], borderColor: '#00d4aa', borderWidth: 2, pointRadius: 0, fill: false } ] }, options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: true, position: 'bottom', labels: { color: '#8b8b93', font: { size: 10 } } } }, scales: { x: { display: false, type: 'time' }, y: { grid: { color: '#1a1a22' }, ticks: { color: '#8b8b93' } } } } });
+  chartPrice = new Chart($('chartPrice'), { type: 'line', data: { labels: [], datasets: [{ label: 'Mid Price', data: [], borderColor: '#00d4aa', borderWidth: 2, pointRadius: 0, fill: false }] }, options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: false } }, scales: { x: { display: false }, y: { grid: { color: '#1a1a22' }, ticks: { color: '#8b8b93' } } } } });
+  chartObi = new Chart($('chartObi'), { type: 'line', data: { labels: [], datasets: [ { label: 'L1 OBI', data: [], borderColor: '#ffb300', borderWidth: 2, pointRadius: 0, fill: false }, { label: 'L5 OBI', data: [], borderColor: '#00d4aa', borderWidth: 2, pointRadius: 0, fill: false }, { label: 'L20 OBI', data: [], borderColor: '#8b8b93', borderWidth: 2, pointRadius: 0, fill: false } ] }, options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: true, position: 'bottom', labels: { color: '#8b8b93', font: { size: 10 } } } }, scales: { x: { display: false }, y: { min: -1, max: 1, grid: { color: '#1a1a22' }, ticks: { color: '#8b8b93' } } } } });
+  chartVpin = new Chart($('chartVpin'), { type: 'line', data: { labels: [], datasets: [ { label: 'VPIN', data: [], borderColor: '#ff6b6b', borderWidth: 2, pointRadius: 0, fill: false }, { label: 'Micro Edge', data: [], borderColor: '#00d4aa', borderWidth: 2, pointRadius: 0, fill: false } ] }, options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: true, position: 'bottom', labels: { color: '#8b8b93', font: { size: 10 } } } }, scales: { x: { display: false }, y: { grid: { color: '#1a1a22' }, ticks: { color: '#8b8b93' } } } } });
 }
 
 // ============ Logging & Status ============
